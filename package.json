@@ -1,0 +1,17 @@
+{
+  "name": "maman-haidar-platform",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c green,blue \"pnpm --filter @maman/api dev\" \"pnpm --filter @maman/web dev\"",
+    "build": "pnpm --filter @maman/shared build && pnpm --filter @maman/api build && pnpm --filter @maman/web build",
+    "typecheck": "pnpm --filter @maman/shared build && pnpm --filter @maman/api typecheck && pnpm --filter @maman/web typecheck",
+    "test": "pnpm --filter @maman/shared test && pnpm --filter @maman/api test",
+    "lint": "pnpm --filter @maman/shared build && pnpm --filter @maman/api lint && pnpm --filter @maman/web lint"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "^5.9.3"
+  }
+}

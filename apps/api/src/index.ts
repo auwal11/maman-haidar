@@ -1,0 +1,176 @@
+import Fastify, { type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { canTransition, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
+
+const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.body.whatsapp', 'req.body.phone', 'res.headers.set-cookie'] }, bodyLimit: 64 * 1024 });
+const origin = process.env.WEB_ORIGIN;
+const supabaseUrl = process.env.SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const lookupKey = process.env.PII_LOOKUP_HMAC_KEY;
+const encryptionKey = process.env.PII_ENCRYPTION_KEY;
+let db: SupabaseClient | null = null;
+if (supabaseUrl && serviceKey) db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+await app.register(helmet, { contentSecurityPolicy: false });
+await app.register(cors, { origin: origin ? [origin] : false, credentials: false, methods: ['GET','POST','PATCH','OPTIONS'] });
+await app.register(rateLimit, { max: 60, timeWindow: '1 minute' });
+app.setErrorHandler((error, request, reply) => {
+  request.log.error({ err: error, path: request.url }, 'Request failed');
+  const status = (error as { statusCode?: number }).statusCode;
+  return reply.code(status && status >= 400 && status < 500 ? status : 500).send({ ok: false, error: status === 429 ? 'Please wait before trying again.' : 'The request could not be completed.' });
+});
+
+function requireDb(): SupabaseClient {
+  if (!db) throw Object.assign(new Error('Service not configured'), { statusCode: 503 });
+  return db;
+}
+function normalizePhone(value: string): string {
+  const compact = value.replace(/[\s().-]/g, '');
+  if (!/^\+?[1-9]\d{7,14}$/.test(compact)) throw Object.assign(new Error('Invalid contact'), { statusCode: 400 });
+  return compact.startsWith('+') ? compact : `+${compact}`;
+}
+function phoneDigest(phone: string): string {
+  if (!lookupKey) throw Object.assign(new Error('Contact protection is not configured'), { statusCode: 503 });
+  return createHmac('sha256', lookupKey).update(phone).digest('hex');
+}
+function encryptPhone(phone: string): string {
+  if (!encryptionKey || !/^[0-9a-f]{64}$/i.test(encryptionKey)) throw Object.assign(new Error('Contact encryption is not configured'), { statusCode: 503 });
+  const iv = randomBytes(12); const cipher = createCipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), iv);
+  const encrypted = Buffer.concat([cipher.update(phone, 'utf8'), cipher.final()]);
+  return `${iv.toString('hex')}.${cipher.getAuthTag().toString('hex')}.${encrypted.toString('hex')}`;
+}
+function generateOrderId(): string {
+  const token = randomBytes(5).toString('hex').toUpperCase().replace(/[01]/g, '2');
+  return `MH-${new Date().getUTCFullYear()}-${token}`;
+}
+function noMatch(reply: import('fastify').FastifyReply) { return reply.code(404).send({ ok: false, error: 'Order details could not be verified.' }); }
+function dbFailure(result: { error: { message: string } | null }): never | void {
+  if (result.error) throw Object.assign(new Error('Database operation failed'), { cause: result.error, statusCode: 500 });
+}
+
+app.get('/health', async () => ({ ok: true, service: 'maman-haidar-api', databaseConfigured: Boolean(db && lookupKey && encryptionKey) }));
+app.get('/api/v1/public/settings', async () => ({ ok: true, data: { businessName: 'MAMAN HAIDAR', whatsappConfigured: Boolean(process.env.WHATSAPP_BUSINESS_NUMBER), sellRatesAvailable: Boolean(db) } }));
+app.get('/api/v1/public/assets', async (_request, reply) => {
+  const client = requireDb();
+  const result = await client.from('assets').select('id,symbol,display_name,ask_before_sending,precision,asset_networks(networks(code,display_name))').eq('enabled', true).eq('public_visible', true).is('archived_at', null).order('display_order');
+  if (result.error) return reply.code(503).send({ ok: false, error: 'Asset information is temporarily unavailable.' });
+  return { ok: true, data: result.data ?? [] };
+});
+app.get('/api/v1/public/sell-rates', async (_request, reply) => {
+  const client = requireDb();
+  const result = await client.from('sell_rates').select('asset_id,network_id,unit_rate,currency,updated_at,assets(symbol,display_name),networks(code,display_name)').eq('published', true).eq('ask_before_sending', false).gte('effective_at', new Date(0).toISOString()).order('updated_at', { ascending: false });
+  if (result.error) return reply.code(503).send({ ok: false, error: 'Rates are temporarily unavailable.' });
+  return { ok: true, data: result.data ?? [] };
+});
+
+async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fastify').FastifyReply) {
+  const parsed = orderRequestSchema.safeParse(body);
+  if (!parsed.success) return reply.code(400).send({ ok: false, error: 'Please check the order details and try again.' });
+  if (side === 'BUY' && !parsed.data.destinationAddress) return reply.code(400).send({ ok: false, error: 'A destination wallet address is required for BUY requests.' });
+  const client = requireDb();
+  const phone = normalizePhone(parsed.data.whatsapp);
+  const phoneHash = phoneDigest(phone);
+  const phoneEncrypted = encryptPhone(phone);
+  const asset = await client.from('assets').select('id,symbol,enabled,public_visible,ask_before_sending').eq('symbol', parsed.data.assetSymbol).eq('enabled', true).eq('public_visible', true).is('archived_at', null).maybeSingle();
+  if (asset.error || !asset.data) return reply.code(400).send({ ok: false, error: 'That asset is unavailable for new requests.' });
+  const network = await client.from('networks').select('id,code,enabled').eq('code', parsed.data.network).eq('enabled', true).maybeSingle();
+  if (network.error || !network.data) return reply.code(400).send({ ok: false, error: 'That network is unavailable for new requests.' });
+  const support = await client.from('asset_networks').select('asset_id').eq('asset_id', asset.data.id).eq('network_id', network.data.id).maybeSingle();
+  if (support.error || !support.data) return reply.code(400).send({ ok: false, error: 'The selected asset and network combination is unavailable.' });
+  let rateSnapshot: Record<string, string> | null = null;
+  if (side === 'SELL' && !asset.data.ask_before_sending) {
+    const rate = await client.from('sell_rates').select('unit_rate,currency').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('published', true).eq('ask_before_sending', false).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    if (rate.data) rateSnapshot = { unitRate: String(rate.data.unit_rate), currency: rate.data.currency };
+  }
+  const existing = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+  if (existing.data) return { ok: true, data: { orderId: existing.data.order_id, side: existing.data.side, assetSymbol: existing.data.asset_symbol, network: existing.data.network_code, quantity: existing.data.quantity, status: existing.data.status, createdAt: existing.data.created_at, rateSnapshot: null, walletInstructions: null, bankInstructions: null } };
+  const orderId = generateOrderId();
+  const inserted = await client.from('orders').insert({ order_id: orderId, side, asset_id: asset.data.id, asset_symbol: asset.data.symbol, network_id: network.data.id, network_code: network.data.code, quantity: parsed.data.quantity, whatsapp_encrypted: phoneEncrypted, whatsapp_hash: phoneHash, destination_address: side === 'BUY' ? parsed.data.destinationAddress : null, destination_memo: side === 'BUY' ? parsed.data.destinationMemo ?? null : null, idempotency_key: parsed.data.idempotencyKey, status: side === 'SELL' ? 'SUBMITTED' : 'SUBMITTED', initial_rate_snapshot: rateSnapshot }).select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').single();
+  if (inserted.error) return reply.code(503).send({ ok: false, error: 'The order could not be saved. Please try again shortly.' });
+  await client.from('order_status_history').insert({ order_id: inserted.data.id, old_status: null, new_status: 'SUBMITTED', actor_type: 'customer', customer_visible: true, message: 'Order request received.' });
+  await client.from('audit_logs').insert({ actor_type: 'customer', action: 'order.created', entity_type: 'order', entity_id: inserted.data.id, metadata: { side, asset: asset.data.symbol } });
+  return reply.code(201).send({ ok: true, data: { orderId: inserted.data.order_id, side: inserted.data.side, assetSymbol: inserted.data.asset_symbol, network: inserted.data.network_code, quantity: inserted.data.quantity, status: inserted.data.status, createdAt: inserted.data.created_at, rateSnapshot, walletInstructions: null, bankInstructions: null } });
+}
+app.post('/api/v1/orders/sell', async (request, reply) => createOrder('SELL', request.body, reply));
+app.post('/api/v1/orders/buy', async (request, reply) => createOrder('BUY', request.body, reply));
+
+app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '15 minutes' } } }, async (request, reply) => {
+  const parsed = trackRequestSchema.safeParse(request.body);
+  if (!parsed.success) return noMatch(reply);
+  const client = requireDb(); const phone = normalizePhone(parsed.data.whatsapp);
+  const order = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,initial_rate_snapshot,quote_amount,quote_currency').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
+  if (order.error || !order.data) return noMatch(reply);
+  const timeline = await client.from('order_status_history').select('new_status,created_at,customer_message').eq('order_id', order.data.id).eq('customer_visible', true).order('created_at');
+  const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, network: order.data.network_code, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null };
+  if (order.data.side === 'SELL') {
+    if (order.data.initial_rate_snapshot) response.rateSnapshot = order.data.initial_rate_snapshot;
+    const wallet = await client.from('order_wallet_snapshots').select('asset_symbol,network_code,wallet_address,memo_requirement,network_instructions,approved_at').eq('order_id', order.data.id).not('approved_at', 'is', null).maybeSingle();
+    if (wallet.data?.approved_at) response.walletInstructions = { asset: wallet.data.asset_symbol, network: wallet.data.network_code, address: wallet.data.wallet_address, memo: wallet.data.memo_requirement, networkInstructions: wallet.data.network_instructions };
+  } else if (order.data.quote_amount && order.data.quote_currency) {
+    response.quote = { amount: order.data.quote_amount, currency: order.data.quote_currency };
+    const bank = await client.from('order_bank_snapshots').select('bank_name,account_name,account_number,amount_expected,currency,attached_at').eq('order_id', order.data.id).maybeSingle();
+    if (bank.data && ['QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) response.bankInstructions = bank.data;
+  }
+  return { ok: true, data: response };
+});
+app.post('/api/v1/orders/transfer-reference', async (request, reply) => {
+  const parsed = transactionReferenceSchema.safeParse(request.body);
+  if (!parsed.success) return reply.code(400).send({ ok: false, error: 'Reference could not be submitted.' });
+  const client = requireDb(); const phone = normalizePhone(parsed.data.whatsapp);
+  const order = await client.from('orders').select('id,side,status').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
+  if (!order.data || order.data.side !== 'SELL' || order.data.status !== 'AWAITING_CUSTOMER_TRANSFER') return noMatch(reply);
+  const saved = await client.from('orders').update({ customer_transaction_reference: parsed.data.reference, status: 'TRANSFER_REPORTED' }).eq('id', order.data.id).eq('status', order.data.status).select('id').maybeSingle();
+  if (saved.error || !saved.data) return reply.code(409).send({ ok: false, error: 'Reference could not be submitted.' });
+  await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: 'TRANSFER_REPORTED', actor_type: 'customer', customer_visible: true, message: 'Transaction reference submitted; receipt of the asset is not yet confirmed.' });
+  return { ok: true, data: { received: true, status: 'TRANSFER_REPORTED' } };
+});
+
+async function adminClient(request: FastifyRequest): Promise<{ client: SupabaseClient; actor: string } | null> {
+  const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
+  if (!db || !token) return null;
+  const auth = await db.auth.getUser(token);
+  if (auth.error || !auth.data.user) return null;
+  const profile = await db.from('admin_profiles').select('user_id,role,active').eq('user_id', auth.data.user.id).eq('active', true).maybeSingle();
+  if (profile.error || !profile.data) return null;
+  return { client: db, actor: auth.data.user.id };
+}
+app.get('/api/v1/admin/dashboard', async (request, reply) => {
+  const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
+  const result = await auth.client.from('orders').select('side,status,created_at').limit(1000);
+  if (result.error) return reply.code(503).send({ ok: false, error: 'Dashboard data is unavailable.' });
+  const rows = result.data ?? [];
+  return { ok: true, data: { totalOrders: rows.length, newOrders: rows.filter(x => x.status === 'SUBMITTED').length, pendingBuy: rows.filter(x => x.side === 'BUY' && x.status !== 'COMPLETED').length, pendingSell: rows.filter(x => x.side === 'SELL' && x.status !== 'COMPLETED').length, completed: rows.filter(x => x.status === 'COMPLETED').length } };
+});
+app.get('/api/v1/admin/orders', async (request, reply) => {
+  const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
+  const query = request.query as { side?: string; status?: string; search?: string; limit?: string; offset?: string };
+  const limit = Math.min(100, Math.max(1, Number(query.limit) || 30)); const offset = Math.max(0, Number(query.offset) || 0);
+  let builder = auth.client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,updated_at', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  if (query.side === 'BUY' || query.side === 'SELL') builder = builder.eq('side', query.side);
+  if (query.status) builder = builder.eq('status', query.status);
+  if (query.search && /^MH-\d{4}-[A-Z2-9]{8}$/.test(query.search)) builder = builder.eq('order_id', query.search);
+  const result = await builder;
+  if (result.error) return reply.code(503).send({ ok: false, error: 'Orders are unavailable.' });
+  return { ok: true, data: { items: result.data ?? [], count: result.count ?? 0, limit, offset } };
+});
+app.patch('/api/v1/admin/orders/:orderId/status', async (request, reply) => {
+  const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
+  const body = request.body as { status?: unknown; reason?: unknown };
+  if (typeof body.status !== 'string' || (body.reason !== undefined && (typeof body.reason !== 'string' || body.reason.length > 500))) return reply.code(400).send({ ok: false, error: 'Invalid status transition.' });
+  const client = auth.client;
+  const order = await client.from('orders').select('id,side,status').eq('order_id', (request.params as {orderId:string}).orderId).maybeSingle();
+  if (!order.data || (order.data.side !== 'BUY' && order.data.side !== 'SELL') || !canTransition(order.data.side, order.data.status, body.status)) return reply.code(409).send({ ok: false, error: 'Invalid status transition.' });
+  if (body.status === 'PAYMENT_CONFIRMED' && order.data.side !== 'BUY') return reply.code(409).send({ ok: false, error: 'This action is unavailable.' });
+  const updated = await client.from('orders').update({ status: body.status }).eq('id', order.data.id).eq('status', order.data.status).select('id,status').maybeSingle();
+  if (updated.error || !updated.data) return reply.code(409).send({ ok: false, error: 'Order status changed; reload and try again.' });
+  await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: body.status, actor_type: 'admin', actor_id: auth.actor, customer_visible: true, customer_message: typeof body.reason === 'string' ? body.reason : null });
+  await client.from('audit_logs').insert({ actor_type: 'admin', actor_id: auth.actor, action: 'order.status_changed', entity_type: 'order', entity_id: order.data.id, metadata: { old_status: order.data.status, new_status: body.status } });
+  return { ok: true, data: { status: updated.data.status } };
+});
+
+const port = Number(process.env.PORT ?? 3001);
+await app.listen({ port, host: '0.0.0.0' });
