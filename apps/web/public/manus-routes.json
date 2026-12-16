@@ -1,1 +1,1 @@
-{"routes":[{"path":"/","title":"MAMAN HAIDAR — Digital asset OTC"},{"path":"/buy","title":"Request a BUY quote"},{"path":"/sell","title":"Request a SELL order"},{"path":"/track","title":"Track an order"},{"path":"/admin","title":"Administrator sign-in"}]}
+{"routes":[{"path":"/","title":"MAMAN HAIDAR — Digital asset OTC"},{"path":"/market","title":"Market Rates"},{"path":"/buy","title":"Request a BUY quote"},{"path":"/sell","title":"Request a SELL order"},{"path":"/track","title":"Track an order"},{"path":"/admin","title":"Administrator sign-in"}]}
