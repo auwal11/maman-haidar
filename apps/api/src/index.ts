@@ -172,5 +172,5 @@ app.patch('/api/v1/admin/orders/:orderId/status', async (request, reply) => {
   return { ok: true, data: { status: updated.data.status } };
 });
 
-const port = Number(process.env.PORT ?? 3001);
+const port = Number(process.env.NODE_ENV === 'production' ? process.env.PORT ?? 3001 : process.env.API_PORT ?? 3001);
 await app.listen({ port, host: '0.0.0.0' });
