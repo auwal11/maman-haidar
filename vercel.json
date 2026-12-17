@@ -3,7 +3,9 @@
   "services": {
     "api": {
       "root": "apps/api",
-      "framework": "fastify"
+      "framework": "fastify",
+      "buildCommand": "pnpm --filter @maman/api bundle",
+      "entrypoint": "dist/index.js"
     },
     "web": {
       "root": "apps/web",
