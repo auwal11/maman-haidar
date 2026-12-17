@@ -21,4 +21,13 @@ export const allowedTransitions: Record<'BUY'|'SELL', Record<string, readonly st
   BUY: { SUBMITTED:['AWAITING_QUOTE','CANCELLED','REJECTED'], AWAITING_QUOTE:['QUOTE_SENT','CANCELLED','REJECTED'], QUOTE_SENT:['AWAITING_CUSTOMER_ACCEPTANCE','EXPIRED'], AWAITING_CUSTOMER_ACCEPTANCE:['QUOTE_ACCEPTED','CANCELLED','EXPIRED'], QUOTE_ACCEPTED:['AWAITING_PAYMENT_DETAILS','CANCELLED'], AWAITING_PAYMENT_DETAILS:['AWAITING_CUSTOMER_PAYMENT'], AWAITING_CUSTOMER_PAYMENT:['RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','CANCELLED','EXPIRED'], RECEIPT_SUBMITTED:['PAYMENT_UNDER_REVIEW'], PAYMENT_UNDER_REVIEW:['PAYMENT_CONFIRMED','AWAITING_CUSTOMER_PAYMENT'], PAYMENT_CONFIRMED:['CRYPTO_TRANSFER_PROCESSING'], CRYPTO_TRANSFER_PROCESSING:['COMPLETED'] }
 };
 export function canTransition(side: 'BUY'|'SELL', from: string, to: string): boolean { return allowedTransitions[side][from]?.includes(to) ?? false; }
+export function isQuoteExpiryValid(expiresAt: string, nowMs = Date.now(), maxDays = 30): boolean {
+  const expiry = Date.parse(expiresAt);
+  return Number.isFinite(expiry) && expiry > nowMs && expiry <= nowMs + maxDays * 24 * 60 * 60 * 1000;
+}
+export function isBuyQuoteRespondable(status: string, expiresAt: string, nowMs = Date.now()): boolean {
+  const expiry = Date.parse(expiresAt);
+  return status === 'ISSUED' && Number.isFinite(expiry) && expiry > nowMs;
+}
+export function canManageBusiness(role: string): boolean { return ['owner','admin','accountant'].includes(role); }
 export type SafeOrder = { orderId:string; side:'BUY'|'SELL'; assetSymbol:string; network:string; quantity:string; status:string; createdAt:string; rateSnapshot?:{unitRate:string;currency:string}|null; walletInstructions?:{address:string;memo?:string|null;networkInstructions?:string|null}|null; bankInstructions?:{bankName:string;accountName:string;accountNumber:string;amount:string;currency:string}|null; timeline:Array<{status:string;at:string;message:string}> };

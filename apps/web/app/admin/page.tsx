@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ArrowLeft, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
 import styles from './admin-orders.module.css';
+import AdminManagement from '../../components/admin-management';
 
 type Order = { order_id: string; side: string; asset_symbol: string; network_code: string; quantity: string; status: string; created_at: string; updated_at?: string };
 type AdminData = {
@@ -134,6 +135,7 @@ export default function AdminPage() {
             {data.orders.length === 0 && <p className={styles.empty}>No orders have been created.</p>}
           </div>
         </section>
+        <AdminManagement token={token}/>
       </>}
     </>}
   </main>;

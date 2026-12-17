@@ -4,7 +4,8 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
-import { canTransition, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
+import { canTransition, isBuyQuoteRespondable, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
+import { registerAdminManagementRoutes } from './admin-management.routes.js';
 
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.body.whatsapp', 'req.body.phone', 'res.headers.set-cookie'] }, bodyLimit: 64 * 1024 });
 const origin = process.env.WEB_ORIGIN;
@@ -104,7 +105,7 @@ app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '1
   const parsed = trackRequestSchema.safeParse(request.body);
   if (!parsed.success) return noMatch(reply);
   const client = requireDb(); const phone = normalizePhone(parsed.data.whatsapp);
-  const order = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,initial_rate_snapshot,quote_amount,quote_currency').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
+  const order = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,initial_rate_snapshot,quote_id,quote_amount,quote_currency,quote_expires_at,quote_terms,quote_accepted_at').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
   if (order.error || !order.data) return noMatch(reply);
   const timeline = await client.from('order_status_history').select('new_status,created_at,customer_message').eq('order_id', order.data.id).eq('customer_visible', true).order('created_at');
   const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, network: order.data.network_code, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null };
@@ -112,10 +113,11 @@ app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '1
     if (order.data.initial_rate_snapshot) response.rateSnapshot = order.data.initial_rate_snapshot;
     const wallet = await client.from('order_wallet_snapshots').select('asset_symbol,network_code,wallet_address,memo_requirement,network_instructions,approved_at').eq('order_id', order.data.id).not('approved_at', 'is', null).maybeSingle();
     if (wallet.data?.approved_at) response.walletInstructions = { asset: wallet.data.asset_symbol, network: wallet.data.network_code, address: wallet.data.wallet_address, memo: wallet.data.memo_requirement, networkInstructions: wallet.data.network_instructions };
-  } else if (order.data.quote_amount && order.data.quote_currency) {
-    response.quote = { amount: order.data.quote_amount, currency: order.data.quote_currency };
+  } else if (order.data.quote_id && order.data.quote_amount && order.data.quote_currency) {
+    const quote = await client.from('buy_quotes').select('unit_rate,network_terms,expires_at,status').eq('id', order.data.quote_id).maybeSingle();
+    if (quote.data) response.quote = { amount: order.data.quote_amount, currency: order.data.quote_currency, unitRate: quote.data.unit_rate, terms: quote.data.network_terms, expiresAt: quote.data.expires_at, status: quote.data.status, canRespond: order.data.status === 'AWAITING_CUSTOMER_ACCEPTANCE' && isBuyQuoteRespondable(quote.data.status, quote.data.expires_at) };
     const bank = await client.from('order_bank_snapshots').select('bank_name,account_name,account_number,amount_expected,currency,attached_at').eq('order_id', order.data.id).maybeSingle();
-    if (bank.data && ['QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) response.bankInstructions = bank.data;
+    if (bank.data && order.data.quote_accepted_at && ['QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) response.bankInstructions = bank.data;
   }
   return { ok: true, data: response };
 });
@@ -131,14 +133,14 @@ app.post('/api/v1/orders/transfer-reference', async (request, reply) => {
   return { ok: true, data: { received: true, status: 'TRANSFER_REPORTED' } };
 });
 
-async function adminClient(request: FastifyRequest): Promise<{ client: SupabaseClient; actor: string } | null> {
+async function adminClient(request: FastifyRequest): Promise<{ client: SupabaseClient; actor: string; role: string } | null> {
   const token = request.headers.authorization?.replace(/^Bearer\s+/i, '');
   if (!db || !token) return null;
   const auth = await db.auth.getUser(token);
   if (auth.error || !auth.data.user) return null;
   const profile = await db.from('admin_profiles').select('user_id,role,active').eq('user_id', auth.data.user.id).eq('active', true).maybeSingle();
   if (profile.error || !profile.data) return null;
-  return { client: db, actor: auth.data.user.id };
+  return { client: db, actor: auth.data.user.id, role: profile.data.role };
 }
 app.get('/api/v1/admin/dashboard', async (request, reply) => {
   const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
@@ -151,7 +153,7 @@ app.get('/api/v1/admin/orders', async (request, reply) => {
   const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
   const query = request.query as { side?: string; status?: string; search?: string; limit?: string; offset?: string };
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 30)); const offset = Math.max(0, Number(query.offset) || 0);
-  let builder = auth.client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,updated_at', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let builder = auth.client.from('orders').select('id,order_id,side,asset_id,asset_symbol,network_id,network_code,quantity,status,created_at,updated_at', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
   if (query.side === 'BUY' || query.side === 'SELL') builder = builder.eq('side', query.side);
   if (query.status) builder = builder.eq('status', query.status);
   if (query.search && /^MH-\d{4}-[A-Z2-9]{8}$/.test(query.search)) builder = builder.eq('order_id', query.search);
@@ -167,12 +169,15 @@ app.patch('/api/v1/admin/orders/:orderId/status', async (request, reply) => {
   const order = await client.from('orders').select('id,side,status').eq('order_id', (request.params as {orderId:string}).orderId).maybeSingle();
   if (!order.data || (order.data.side !== 'BUY' && order.data.side !== 'SELL') || !canTransition(order.data.side, order.data.status, body.status)) return reply.code(409).send({ ok: false, error: 'Invalid status transition.' });
   if (body.status === 'PAYMENT_CONFIRMED' && order.data.side !== 'BUY') return reply.code(409).send({ ok: false, error: 'This action is unavailable.' });
+  if (body.status === 'AWAITING_CUSTOMER_TRANSFER' || ['QUOTE_SENT','AWAITING_CUSTOMER_ACCEPTANCE','QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT'].includes(body.status)) return reply.code(409).send({ ok: false, error: 'Use the order-specific wallet approval or quote workflow for this status.' });
   const updated = await client.from('orders').update({ status: body.status }).eq('id', order.data.id).eq('status', order.data.status).select('id,status').maybeSingle();
   if (updated.error || !updated.data) return reply.code(409).send({ ok: false, error: 'Order status changed; reload and try again.' });
   await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: body.status, actor_type: 'admin', actor_id: auth.actor, customer_visible: true, customer_message: typeof body.reason === 'string' ? body.reason : null });
   await client.from('audit_logs').insert({ actor_type: 'admin', actor_id: auth.actor, action: 'order.status_changed', entity_type: 'order', entity_id: order.data.id, metadata: { old_status: order.data.status, new_status: body.status } });
   return { ok: true, data: { status: updated.data.status } };
 });
+
+registerAdminManagementRoutes(app, adminClient, phoneDigest, requireDb);
 
 const port = Number(process.env.NODE_ENV === 'production' ? process.env.PORT ?? 3001 : process.env.API_PORT ?? 3001);
 await app.listen({ port, host: '0.0.0.0' });

@@ -18,7 +18,7 @@ type Tracked = {
   timeline: TimelineItem[];
   walletInstructions?: { address: string; network?: string; memo?: string | null; networkInstructions?: string | null } | null;
   bankInstructions?: { bank_name: string; account_name: string; account_number: string; amount_expected: string; currency: string } | null;
-  quote?: { amount: string; currency: string } | null;
+  quote?: { amount: string; currency: string; unitRate?: string; terms?: string; expiresAt?: string; status?: string; canRespond?: boolean } | null;
   rateSnapshot?: { unitRate: string; currency: string } | null;
 };
 
@@ -82,6 +82,19 @@ export default function TrackPage() {
     }
   }
 
+  async function decideQuote(accept: boolean) {
+    if (!order) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch(apiUrl('/orders/quote-decision'), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({orderId:order.orderId,whatsapp,accept}) });
+      const payload=await response.json();
+      if(!response.ok||!payload.ok)throw new Error(payload.error||'Your quote response could not be recorded.');
+      await lookup();
+      setMessage(accept?'Quote accepted. Order-specific payment details are now available.':'Quote declined. No payment details have been shared.');
+    } catch (decisionError) { setError(decisionError instanceof Error?decisionError.message:'Your quote response could not be recorded.'); }
+    finally { setBusy(false); }
+  }
+
   return <div className="page-shell">
     <SiteHeader/>
     <main className="form-page">
@@ -106,7 +119,7 @@ export default function TrackPage() {
           {order.side === 'SELL' && order.rateSnapshot && <div className="instruction-box"><h3>Rate recorded for this request</h3><p>{order.rateSnapshot.currency} {order.rateSnapshot.unitRate} per unit, subject to final confirmed terms.</p></div>}
           {order.side === 'SELL' && order.walletInstructions && <div className="instruction-box"><h3>Approved deposit instructions</h3><p>Asset: {order.assetSymbol} · Network: {order.walletInstructions.network || order.network}</p><code>{order.walletInstructions.address}</code>{order.walletInstructions.memo && <p>Memo / tag: <strong>{order.walletInstructions.memo}</strong></p>}{order.walletInstructions.networkInstructions && <p>{order.walletInstructions.networkInstructions}</p>}</div>}
           {order.side === 'SELL' && !order.walletInstructions && <div className="form-safety"><ShieldCheck size={18}/><span>Do not transfer yet. This order has no administrator-approved wallet instructions.</span></div>}
-          {order.side === 'BUY' && order.quote && <div className="instruction-box"><h3>Private quote</h3><p>{order.quote.currency} {order.quote.amount} payable for this order, subject to quote expiry and terms.</p></div>}
+          {order.side === 'BUY' && order.quote && <div className="instruction-box"><h3>Private quote</h3><p><strong>{order.quote.currency} {order.quote.amount}</strong> total payable{order.quote.unitRate&&<> · rate {order.quote.currency} {order.quote.unitRate} per unit</>}</p>{order.quote.terms&&<p><strong>Terms:</strong> {order.quote.terms}</p>}{order.quote.expiresAt&&<p><strong>Expires:</strong> {new Date(order.quote.expiresAt).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})} WAT</p>}{order.quote.canRespond&&<div className="quote-decision-actions"><button type="button" className="button button-primary" disabled={busy} onClick={()=>void decideQuote(true)}>Accept quote</button><button type="button" className="button button-ghost" disabled={busy} onClick={()=>void decideQuote(false)}>Decline quote</button></div>}{order.quote.status==='EXPIRED'&&!order.quote.canRespond&&<p className="helper-note">This quote has expired. Contact the administrator for a new quote.</p>}</div>}
           {order.side === 'BUY' && order.bankInstructions && <div className="instruction-box"><h3>Order-specific payment details</h3><p>{order.bankInstructions.bank_name} · {order.bankInstructions.account_name}</p><code>{order.bankInstructions.account_number}</code><p>Amount: {order.bankInstructions.currency} {order.bankInstructions.amount_expected}</p></div>}
           {order.side === 'SELL' && order.status === 'AWAITING_CUSTOMER_TRANSFER' && order.walletInstructions && <form onSubmit={submitReference} className="transfer-reference-form">
             <div className="field"><label htmlFor="reference">Transaction hash or reference</label><input id="reference" value={reference} onChange={event => setReference(event.target.value)} required minLength={8} maxLength={160} placeholder="Paste your transaction reference"/></div>
