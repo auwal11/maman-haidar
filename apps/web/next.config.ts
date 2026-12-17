@@ -5,7 +5,7 @@ const localApiOrigin = apiBase?.replace(/\/api\/v1\/?$/, '') || 'http://localhos
 
 const nextConfig: NextConfig = {
   async rewrites() {
-    if (process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_API_BASE_URL) return [];
+    if (process.env.NODE_ENV === 'production') return [];
     return [{ source: '/api/v1/:path*', destination: `${localApiOrigin}/api/v1/:path*` }];
   }
 };
