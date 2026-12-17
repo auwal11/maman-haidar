@@ -73,7 +73,7 @@ app.get('/health', async () => ({ ok: true, service: 'maman-haidar-api', databas
 app.get('/api/v1/public/settings', async () => ({ ok: true, data: { businessName: 'MAMAN HAIDAR', whatsappConfigured: Boolean(process.env.WHATSAPP_BUSINESS_NUMBER), sellRatesAvailable: Boolean(db) } }));
 app.get('/api/v1/public/assets', async (_request, reply) => {
   const client = requireDb();
-  const result = await client.from('assets').select('id,symbol,display_name,ask_before_sending,precision,asset_networks(enabled,networks(code,display_name,enabled))').eq('enabled', true).eq('public_visible', true).is('archived_at', null).order('display_order');
+  const result = await client.from('assets').select('id,symbol,display_name,category,description,icon_path,ask_before_sending,precision,asset_networks(enabled,networks(code,display_name,enabled))').eq('enabled', true).eq('public_visible', true).is('archived_at', null).order('display_order');
   if (result.error) return reply.code(503).send({ ok: false, error: 'Asset information is temporarily unavailable.' });
   return { ok: true, data: result.data ?? [] };
 });

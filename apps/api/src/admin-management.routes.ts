@@ -7,7 +7,7 @@ type AdminContext = { client: SupabaseClient; actor: string; role: string };
 type Authenticate = (request: FastifyRequest) => Promise<AdminContext | null>;
 const uuid = z.string().uuid();
 const currency = z.string().regex(/^[A-Z]{3}$/);
-const assetInput = z.object({ symbol: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/), display_name: z.string().trim().min(2).max(80), precision: z.coerce.number().int().min(0).max(18).default(8), enabled: z.boolean().default(false), public_visible: z.boolean().default(false), ask_before_sending: z.boolean().default(true), display_order: z.coerce.number().int().min(0).max(10000).default(0), warning: z.string().trim().max(300).nullable().optional() });
+const assetInput = z.object({ category: z.enum(['LAUNCHED','PRE_LAUNCH','STABLECOIN','OTHER']).default('OTHER'), description: z.string().trim().max(500).nullable().optional(), symbol: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/), display_name: z.string().trim().min(2).max(80), precision: z.coerce.number().int().min(0).max(18).default(8), enabled: z.boolean().default(false), public_visible: z.boolean().default(false), ask_before_sending: z.boolean().default(true), display_order: z.coerce.number().int().min(0).max(10000).default(0), warning: z.string().trim().max(300).nullable().optional() });
 const networkInput = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,24}$/), display_name: z.string().trim().min(2).max(80), enabled: z.boolean().default(true) });
 const rateInput = z.object({ asset_id: uuid, network_id: uuid, unit_rate: z.string().regex(/^\d+(?:\.\d{1,12})?$/), currency, published: z.boolean().default(false), ask_before_sending: z.boolean().default(false), effective_at: z.string().datetime().optional() });
 const walletInput = z.object({ asset_id: uuid, network_id: uuid, address: z.string().trim().min(8).max(240), memo_requirement: z.string().trim().max(300).nullable().optional(), network_instructions: z.string().trim().max(1000).nullable().optional(), active: z.boolean().default(false) });
@@ -33,7 +33,7 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
     const auth = await privileged(request, reply, authenticate, true); if (!auth) return;
     const c = auth.client;
     const [assets, networks, pairs, rates, wallets, banks] = await Promise.all([
-      c.from('assets').select('id,symbol,display_name,precision,enabled,public_visible,ask_before_sending,display_order,warning,archived_at').order('display_order'),
+      c.from('assets').select('id,symbol,display_name,category,description,icon_path,precision,enabled,public_visible,ask_before_sending,display_order,warning,archived_at,updated_at').order('display_order'),
       c.from('networks').select('id,code,display_name,enabled').order('display_name'),
       c.from('asset_networks').select('asset_id,network_id,enabled,warning'),
       c.from('sell_rates').select('id,asset_id,network_id,unit_rate,currency,published,ask_before_sending,effective_at,assets(symbol),networks(code)').order('effective_at',{ascending:false}).limit(200),
@@ -46,7 +46,7 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
   app.post('/api/v1/admin/config/assets', async (request,reply)=>{
     const a=await privileged(request,reply,authenticate,true); if(!a)return;
     const p=assetInput.safeParse(request.body); if(!p.success)return invalid(reply);
-    const r=await a.client.from('assets').insert(p.data).select('id,symbol,display_name,enabled,public_visible,ask_before_sending').single();
+    const r=await a.client.from('assets').insert(p.data).select('id,symbol,display_name,category,description,icon_path,enabled,public_visible,ask_before_sending').single();
     if(r.error)return reply.code(409).send({ok:false,error:'Asset could not be saved. Check for a duplicate symbol.'});
     await a.client.from('audit_logs').insert({actor_type:'admin',actor_id:a.actor,action:'asset.created',entity_type:'asset',entity_id:r.data.id,metadata:{symbol:r.data.symbol}});
     return reply.code(201).send({ok:true,data:r.data});
@@ -54,7 +54,7 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
   app.patch('/api/v1/admin/config/assets/:id', async (request,reply)=>{
     const a=await privileged(request,reply,authenticate,true); if(!a)return;
     const idp=idParam.safeParse(request.params); const p=assetInput.partial().safeParse(request.body); if(!idp.success||!p.success||!Object.keys(p.data).length)return invalid(reply);
-    const r=await a.client.from('assets').update({...p.data,updated_at:new Date().toISOString()}).eq('id',idp.data.id).select('id,symbol,enabled,public_visible,ask_before_sending').maybeSingle();
+    const r=await a.client.from('assets').update({...p.data,updated_at:new Date().toISOString()}).eq('id',idp.data.id).select('id,symbol,category,description,icon_path,enabled,public_visible,ask_before_sending').maybeSingle();
     if(r.error||!r.data)return reply.code(409).send({ok:false,error:'Asset could not be updated.'});
     await a.client.from('audit_logs').insert({actor_type:'admin',actor_id:a.actor,action:'asset.updated',entity_type:'asset',entity_id:r.data.id,metadata:p.data});
     return {ok:true,data:r.data};
