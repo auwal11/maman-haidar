@@ -197,3 +197,7 @@
 }
 
 .askNotice { margin-top: 13px; border-left: 3px solid #f28a35; border-radius: 0 9px 9px 0; background: #fff4e8; color: #8d4b16; font-size: 12px; line-height: 1.55; padding: 10px 12px; }
+
+.tableHead { display: flex; justify-content: space-between; border-bottom: 1px solid var(--market-line); padding: 0 10px 9px 71px; color: #757575; font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: .06em; }
+@media (max-width: 760px) { .tableHead { padding-left: 57px; padding-right: 93px; } }
+@media (max-width: 460px) { .tableHead { padding-left: 50px; padding-right: 84px; font-size: 9px; } }

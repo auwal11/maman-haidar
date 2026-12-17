@@ -148,7 +148,7 @@ export default function MarketExperience() {
         <p>Only assets and SELL rates configured by MAMAN HAIDAR appear here.</p>
       </div>
       <label className={styles.search}>
-        <Search size={20} aria-hidden="true"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search asset or token..." aria-label="Search assets by name, symbol or network"/>
+        <Search size={20} aria-hidden="true"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search coin or symbol..." aria-label="Search assets by name, symbol or network"/>
       </label>
       <div className={styles.filters} role="group" aria-label="Filter assets">
         {filters.map(([value, label]) => <button key={value} type="button" className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
@@ -157,7 +157,7 @@ export default function MarketExperience() {
       {assetsState === 'loading' && <div className={styles.empty} role="status">Loading publicly listed assets…</div>}
       {assetsState === 'unavailable' && <div className={styles.empty} role="alert">Asset information is temporarily unavailable. Please try again later.</div>}
       {assetsState === 'ready' && visibleAssets.length === 0 && <div className={styles.empty}>{assets.length === 0 ? 'No public assets are currently listed.' : 'No assets match your search or filter.'}</div>}
-      {assetsState === 'ready' && visibleAssets.length > 0 && <div className={styles.assetList}>
+      {assetsState === 'ready' && visibleAssets.length > 0 && <><div className={styles.tableHead}><span>Asset / Token</span><span>SELL RATE</span></div><div className={styles.assetList}>
         {visibleAssets.map(asset => {
           const assetRates = ratesBySymbol.get(asset.symbol) ?? [];
           const networks = networkList(asset);
@@ -198,7 +198,7 @@ export default function MarketExperience() {
             </div>}
           </article>;
         })}
-      </div>}
+      </div></>}
 
       <aside className={styles.infoBox}>
         <div className={styles.infoHeading}><Info size={19} aria-hidden="true"/> Important rate information</div>
