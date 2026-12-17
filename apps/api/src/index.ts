@@ -62,9 +62,13 @@ app.get('/api/v1/public/assets', async (_request, reply) => {
 });
 app.get('/api/v1/public/sell-rates', async (_request, reply) => {
   const client = requireDb();
-  const result = await client.from('sell_rates').select('asset_id,network_id,unit_rate,currency,updated_at,assets(symbol,display_name),networks(code,display_name)').eq('published', true).eq('ask_before_sending', false).gte('effective_at', new Date(0).toISOString()).order('updated_at', { ascending: false });
-  if (result.error) return reply.code(503).send({ ok: false, error: 'Rates are temporarily unavailable.' });
-  return { ok: true, data: result.data ?? [] };
+  const [result, supportedPairs] = await Promise.all([
+    client.from('sell_rates').select('asset_id,network_id,unit_rate,currency,effective_at,updated_at,assets!inner(symbol,display_name,enabled,public_visible,archived_at),networks!inner(code,display_name,enabled)').eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).eq('assets.enabled', true).eq('assets.public_visible', true).is('assets.archived_at', null).eq('networks.enabled', true).order('effective_at', { ascending: false }),
+    client.from('asset_networks').select('asset_id,network_id').eq('enabled', true)
+  ]);
+  if (result.error || supportedPairs.error) return reply.code(503).send({ ok: false, error: 'Rates are temporarily unavailable.' });
+  const supported = new Set((supportedPairs.data ?? []).map(pair => `${pair.asset_id}:${pair.network_id}`));
+  return { ok: true, data: (result.data ?? []).filter(rate => supported.has(`${rate.asset_id}:${rate.network_id}`)) };
 });
 
 async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fastify').FastifyReply) {
@@ -79,11 +83,11 @@ async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fas
   if (asset.error || !asset.data) return reply.code(400).send({ ok: false, error: 'That asset is unavailable for new requests.' });
   const network = await client.from('networks').select('id,code,enabled').eq('code', parsed.data.network).eq('enabled', true).maybeSingle();
   if (network.error || !network.data) return reply.code(400).send({ ok: false, error: 'That network is unavailable for new requests.' });
-  const support = await client.from('asset_networks').select('asset_id').eq('asset_id', asset.data.id).eq('network_id', network.data.id).maybeSingle();
+  const support = await client.from('asset_networks').select('asset_id').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('enabled', true).maybeSingle();
   if (support.error || !support.data) return reply.code(400).send({ ok: false, error: 'The selected asset and network combination is unavailable.' });
   let rateSnapshot: Record<string, string> | null = null;
   if (side === 'SELL' && !asset.data.ask_before_sending) {
-    const rate = await client.from('sell_rates').select('unit_rate,currency').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('published', true).eq('ask_before_sending', false).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    const rate = await client.from('sell_rates').select('unit_rate,currency').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).order('effective_at', { ascending: false }).limit(1).maybeSingle();
     if (rate.data) rateSnapshot = { unitRate: String(rate.data.unit_rate), currency: rate.data.currency };
   }
   const existing = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
@@ -91,8 +95,6 @@ async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fas
   const orderId = generateOrderId();
   const inserted = await client.from('orders').insert({ order_id: orderId, side, asset_id: asset.data.id, asset_symbol: asset.data.symbol, network_id: network.data.id, network_code: network.data.code, quantity: parsed.data.quantity, whatsapp_encrypted: phoneEncrypted, whatsapp_hash: phoneHash, destination_address: side === 'BUY' ? parsed.data.destinationAddress : null, destination_memo: side === 'BUY' ? parsed.data.destinationMemo ?? null : null, idempotency_key: parsed.data.idempotencyKey, status: side === 'SELL' ? 'SUBMITTED' : 'SUBMITTED', initial_rate_snapshot: rateSnapshot }).select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').single();
   if (inserted.error) return reply.code(503).send({ ok: false, error: 'The order could not be saved. Please try again shortly.' });
-  await client.from('order_status_history').insert({ order_id: inserted.data.id, old_status: null, new_status: 'SUBMITTED', actor_type: 'customer', customer_visible: true, message: 'Order request received.' });
-  await client.from('audit_logs').insert({ actor_type: 'customer', action: 'order.created', entity_type: 'order', entity_id: inserted.data.id, metadata: { side, asset: asset.data.symbol } });
   return reply.code(201).send({ ok: true, data: { orderId: inserted.data.order_id, side: inserted.data.side, assetSymbol: inserted.data.asset_symbol, network: inserted.data.network_code, quantity: inserted.data.quantity, status: inserted.data.status, createdAt: inserted.data.created_at, rateSnapshot, walletInstructions: null, bankInstructions: null } });
 }
 app.post('/api/v1/orders/sell', async (request, reply) => createOrder('SELL', request.body, reply));
@@ -125,7 +127,7 @@ app.post('/api/v1/orders/transfer-reference', async (request, reply) => {
   if (!order.data || order.data.side !== 'SELL' || order.data.status !== 'AWAITING_CUSTOMER_TRANSFER') return noMatch(reply);
   const saved = await client.from('orders').update({ customer_transaction_reference: parsed.data.reference, status: 'TRANSFER_REPORTED' }).eq('id', order.data.id).eq('status', order.data.status).select('id').maybeSingle();
   if (saved.error || !saved.data) return reply.code(409).send({ ok: false, error: 'Reference could not be submitted.' });
-  await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: 'TRANSFER_REPORTED', actor_type: 'customer', customer_visible: true, message: 'Transaction reference submitted; receipt of the asset is not yet confirmed.' });
+  await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: 'TRANSFER_REPORTED', actor_type: 'customer', customer_visible: true, customer_message: 'Transaction reference submitted; receipt of the asset is not yet confirmed.' });
   return { ok: true, data: { received: true, status: 'TRANSFER_REPORTED' } };
 });
 
