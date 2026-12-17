@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, ChevronDown, Search, TrendingUp } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Info, Search } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { SiteFooter, SiteHeader } from './site-chrome';
 import styles from './market-experience.module.css';
@@ -10,10 +10,13 @@ import styles from './market-experience.module.css';
 type Network = { code?: string; display_name?: string; enabled?: boolean };
 type AssetNetwork = { enabled?: boolean; networks?: Network | Network[] | null };
 type Rate = {
+  asset_id?: string;
+  network_id?: string;
   assets?: { symbol?: string; display_name?: string };
   networks?: Network | Network[] | null;
   unit_rate: string | number;
   currency: string;
+  effective_at?: string;
   updated_at: string;
 };
 type PublicAsset = {
@@ -89,10 +92,10 @@ export default function MarketExperience() {
     const search = query.trim().toLowerCase();
     return assets.filter(asset => {
       const assetRates = ratesBySymbol.get(asset.symbol) ?? [];
-      const isAsk = Boolean(asset.ask_before_sending);
+      const askBeforeSending = Boolean(asset.ask_before_sending);
       const matchesFilter = filter === 'all'
-        || (filter === 'available' && !isAsk)
-        || (filter === 'ask' && isAsk)
+        || (filter === 'available' && !askBeforeSending)
+        || (filter === 'ask' && askBeforeSending)
         || (filter === 'rates' && assetRates.length > 0);
       const networks = [...networkList(asset).flatMap(network => [network.code ?? '', network.display_name ?? '']), ...assetRates.flatMap(rate => networkNames(rate.networks))].join(' ');
       const matchesSearch = `${asset.symbol} ${asset.display_name ?? ''} ${networks}`.toLowerCase().includes(search);
@@ -116,32 +119,38 @@ export default function MarketExperience() {
     return uniqueTerms.size === 1 ? `${firstRate.currency.trim()} ${firstRate.unit_rate}` : `${assetRates.length} published rates`;
   }
 
+  const filters: Array<[Filter, string]> = [
+    ['all', 'All Assets'],
+    ['available', 'Available'],
+    ['ask', 'Ask Before Sending'],
+    ['rates', 'Published Rates']
+  ];
+
   return <div className={styles.page}>
     <SiteHeader/>
 
     <section className={styles.hero}>
       <div className={styles.heroInner}>
-        <p className={styles.kicker}>DIGITAL ASSET MARKET</p>
-        <h1>Market Rates</h1>
-        <p className={styles.heroCopy}>Explore available digital assets and our published selling rates.</p>
-        <div className={styles.publishedPanel}>
-          <span className={styles.publishedLabel}>SELL MARKET</span><TrendingUp className={styles.publishedIcon} size={22}/>
-          <h2>Published Rates</h2>
-          <p>{ratesState === 'unavailable' ? 'Published rates are temporarily unavailable. Please confirm current terms before sending any asset.' : 'Rates are subject to change. Confirm availability before sending any asset.'}</p>
+        <div className={styles.heroTopline}>
+          <Link href="/" className={styles.backLink}><ArrowLeft size={17}/> Home</Link>
+          <span className={styles.heroBadge}><span/> Public rate board</span>
         </div>
+        <p className={styles.kicker}>MAMAN HAIDAR · SELL MARKET</p>
+        <h1>Published Rates</h1>
+        <p className={styles.heroCopy}>Rates are subject to change. Confirm current terms and the exact network before sending any asset.</p>
       </div>
     </section>
 
     <main className={styles.content}>
-      <h2>Explore Assets</h2>
-      <p className={styles.intro}>Browse the tokens currently listed by MAMAN HAIDAR.</p>
+      <div className={styles.contentHeading}>
+        <div><p className={styles.sectionEyebrow}>EXPLORE THE MARKET</p><h2>Available Assets</h2></div>
+        <p>Only assets and SELL rates configured by MAMAN HAIDAR appear here.</p>
+      </div>
       <label className={styles.search}>
         <Search size={20} aria-hidden="true"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search coin or symbol..." aria-label="Search assets by name, symbol or network"/>
       </label>
       <div className={styles.filters} role="group" aria-label="Filter assets">
-        {([
-          ['all', 'All Assets'], ['available', 'Available'], ['ask', 'Ask Before Sending'], ['rates', 'Published Rates']
-        ] as Array<[Filter, string]>).map(([value, label]) => <button key={value} type="button" className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
+        {filters.map(([value, label]) => <button key={value} type="button" className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
       </div>
 
       {assetsState === 'loading' && <div className={styles.empty} role="status">Loading publicly listed assets…</div>}
@@ -162,12 +171,12 @@ export default function MarketExperience() {
                 <span className={styles.assetSymbol}>{asset.symbol}</span>
               </div>
               <div className={styles.assetRate}>
-                {rateSummary ?? (ratesState === 'loading' ? '…' : '—')}
+                {rateSummary ?? (ratesState === 'loading' ? 'Checking…' : 'On request')}
                 {rateSummary && <small>Published SELL rate</small>}
-                {!rateSummary && ratesState === 'ready' && <small>Rate on request</small>}
+                {!rateSummary && ratesState === 'ready' && <small>No published rate</small>}
                 {!rateSummary && ratesState === 'unavailable' && <small>Rate unavailable</small>}
               </div>
-              <span className={`${styles.status} ${askBeforeSending ? styles.statusAsk : ''}`}>{askBeforeSending ? 'Ask Before Sending' : 'Available'}</span>
+              <span className={`${styles.status} ${askBeforeSending ? styles.statusAsk : ''}`}><span aria-hidden="true"/>{askBeforeSending ? 'Ask Before Sending' : 'Available'}</span>
               <button type="button" className={styles.detailsButton} aria-expanded={isExpanded} aria-controls={`asset-details-${asset.symbol}`} onClick={() => toggleDetails(asset.symbol)}>
                 {isExpanded ? 'Close' : 'Details'} <ChevronDown size={16}/>
               </button>
@@ -184,22 +193,21 @@ export default function MarketExperience() {
                   <strong className={styles.rateAmount}>{rate.currency.trim()} {rate.unit_rate} / unit</strong>
                 </div>)}
               </> : <p className={styles.detailsNote}>{askBeforeSending ? 'Ask MAMAN HAIDAR to confirm availability, the network and the terms for your order before sending.' : ratesState === 'unavailable' ? 'Published rate information is currently unavailable. Confirm the rate and network before sending.' : 'No SELL rate is currently published for this asset. Ask for current terms before sending.'}</p>}
-              <Link href="/sell" className={`${styles.sellLink} ${styles.sellLinkDetails}`}>Sell {asset.symbol} <ArrowRight size={17}/></Link>
+              <Link href={`/sell?asset=${encodeURIComponent(asset.symbol)}`} className={`${styles.sellLink} ${styles.sellLinkDetails}`}>Sell {asset.symbol} <ArrowRight size={17}/></Link>
             </div>}
           </article>;
         })}
       </div>}
 
       <aside className={styles.infoBox}>
-        <div className={styles.infoHeading}><span aria-hidden="true">ⓘ</span> Important rate information</div>
+        <div className={styles.infoHeading}><Info size={19} aria-hidden="true"/> Important rate information</div>
         <p>Published rates apply to SELL transactions only. BUY prices are provided privately by MAMAN HAIDAR after reviewing your request. Rates may change; confirm the current terms for your order. Never transfer an asset until the order-specific instructions are approved.</p>
       </aside>
     </main>
 
     <section className={styles.buyCta}>
       <div className={styles.buyCtaInner}>
-        <h2>Want to buy crypto?</h2>
-        <p>Buying prices are individually confirmed by MAMAN HAIDAR. Request a quote before making payment.</p>
+        <div><p className={styles.ctaEyebrow}>LOOKING TO BUY?</p><h2>Want to buy crypto?</h2><p>Buying prices are individually confirmed by MAMAN HAIDAR. Request a quote before making payment.</p></div>
         <Link href="/buy" className={styles.buyButton}>Request Buy Quote <ArrowUpRight size={17}/></Link>
         <div className={styles.trackRow}><span>Already placed an order?</span><Link href="/track">Track Order <ArrowRight size={16}/></Link></div>
       </div>

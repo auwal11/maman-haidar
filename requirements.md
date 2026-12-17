@@ -2,9 +2,10 @@
 
 ## Identity and experience
 - Exact brand spelling: MAMAN HAIDAR. English is the initial language, with Hausa-ready structure.
-- Premium, responsive, accessible fintech aesthetic using emerald `#0F3D2E`, alabaster `#F7F6F2`, copper `#C86D3B`, slate `#0F172A`; Plus Jakarta Sans, Inter, JetBrains Mono.
+- Premium, responsive, accessible fintech aesthetic; the main brand uses emerald `#0F3D2E`, alabaster `#F7F6F2` and copper `#C86D3B`, while `/market` follows the user’s reference video with navy, white, bright blue, green availability tags and peach caution tags. Use Plus Jakarta Sans, Inter and JetBrains Mono.
 - Landing page offers distinct BUY and SELL actions, supported assets, configured public SELL rates only, process explanation, tracking, FAQs and contact. Rates are empty/unavailable until explicitly configured; never publish a global BUY price.
 - 3D hero is genuine WebGL, lazy-loaded, restrained and reduced-motion aware, with a static fallback.
+- Market Rates includes API-backed search, expandable asset details, published-rate information, a private BUY-quote CTA and order tracking. Filters must reflect configured asset/rate state; do not invent launch-stage or stablecoin classifications absent from the data model.
 
 ## Transaction safety
 - Guest BUY and SELL orders require an asset, relevant network, amount and WhatsApp contact; BUY also collects destination wallet/network details.

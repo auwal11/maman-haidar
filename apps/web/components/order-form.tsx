@@ -33,7 +33,12 @@ export default function OrderForm({ side }: Props) {
         if (!response.ok || !payload.ok) throw new Error(payload.error || 'Asset information is temporarily unavailable.');
         return payload.data as AssetOption[];
       })
-      .then(rows => { if (active) setAssets(rows); })
+      .then(rows => {
+        if (!active) return;
+        setAssets(rows);
+        const requestedAsset = new URLSearchParams(window.location.search).get('asset')?.toUpperCase();
+        if (requestedAsset && rows.some(asset => asset.symbol === requestedAsset)) setAssetSymbol(requestedAsset);
+      })
       .catch(() => { if (active) setAssetsError('Asset and network options are temporarily unavailable. Please try again later.'); })
       .finally(() => { if (active) setAssetsLoading(false); });
     return () => { active = false; };

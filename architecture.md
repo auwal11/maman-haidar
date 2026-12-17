@@ -23,5 +23,8 @@ Three alternatives considered: (1) Modernist private-banking editorial, chosen; 
 - **Wordmark & Logo:** Original linked MH letterform in a fine rounded square, paired with the exact wordmark MAMAN HAIDAR; no coin or token graphic.
 - **Signature Brand Color:** Emerald `#0F3D2E`.
 
+### Published Rates page reference treatment
+The `/market` experience follows the user's supplied Published Rates screen recording: a dark-navy title band, white content canvas, vivid-blue search/actions, high-contrast active filter pills, compact expandable asset rows, green “Available” and peach “Ask Before Sending” tags, a pale-blue rate-safety notice, and a clear BUY-quote / Track Order footer CTA. The layout collapses to touch-friendly single-column rows on small screens. Search, statuses, assets, networks, and rates come from the public API only; because the current schema has no launch-stage or stablecoin classification, filters use configured availability and rate state rather than fabricated categories. No prices or asset examples are hard-coded.
+
 ## Runtime and delivery
 Local development starts the Fastify API on 3001 and Next.js on 3000; Next proxies `/api/v1` to the API. The API can be deployed separately and its public URL configured in the web app. Supabase migrations are explicit and are not run automatically against a production database on application startup. Hosting and integration setup are documented in `docs/`.
