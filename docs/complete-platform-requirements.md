@@ -731,3 +731,131 @@ Rejected and cancelled orders must retain their histories and reasons.
 14. DESIGN AND USER EXPERIENCE
 
 Retain the approved MAMAN HAIDAR design system.
+
+Use the exact visual direction from the supplied reference video and screenshots.
+
+Preserve:
+
+- Emerald and warm alabaster colour palette.
+- Copper accents.
+- Large, readable mobile typography.
+- Clear BUY and SELL buttons.
+- Consistent card layouts.
+- The approved button loading states.
+- Success, error and disabled states.
+- Professional admin dashboard.
+- Mobile-first responsive layout.
+
+Do not allow the new backend functionality to break the approved visual design.
+
+Test on ordinary Android screen sizes.
+
+---
+
+15. REAL INTEGRATIONS AND CLEAR LIMITATIONS
+
+Do not simulate integrations.
+
+The platform must be ready to use actual configured services.
+
+However:
+
+- Blockchain verification requires a real RPC/API provider or independent manual verification.
+- Automatic bank verification requires a supported bank/payment provider and credentials.
+- Automatic WhatsApp messages require approved WhatsApp Business API credentials.
+- Automatic crypto delivery requires properly configured wallet infrastructure and explicit authorization.
+
+Until a real integration is configured, provide a secure manual admin workflow.
+
+Do not claim automated verification, payment receipt, crypto transfer or WhatsApp delivery when only a manual action has occurred.
+
+Do not invent API credentials, bank details or wallet information.
+
+If required credentials are missing, identify exactly which integration is not configured and keep the rest of the system operational.
+
+---
+
+16. END-TO-END TESTING
+
+Do not stop after making the pages look functional.
+
+Run real end-to-end tests against the existing Supabase project using clearly identified test records and test funds only.
+
+Test the complete SELL lifecycle:
+
+Customer submits SELL request → Admin receives it live → Admin contacts customer → Admin records agreed quote → Admin attaches wallet → Customer sees wallet in tracking → Customer submits test transaction reference → Admin verifies using the configured test/manual process → Admin records test payout → Admin completes order → Customer sees completion → Transaction appears in accounting.
+
+Test the complete BUY lifecycle:
+
+Customer submits BUY request → Admin receives it live → Admin issues quote → Customer accepts → Admin attaches bank details → Customer submits test receipt → Admin independently verifies test payment → Admin records test crypto delivery → Admin completes order → Customer sees completion → Transaction appears in accounting.
+
+Also test:
+
+- Existing administrator can log in.
+- Unauthorized visitors cannot access the dashboard.
+- Customer cannot access another customer's order.
+- Wallet details stay hidden before authorization.
+- Bank details stay hidden before quote acceptance and attachment.
+- Expired quotations cannot be accepted.
+- Invalid status transitions are rejected.
+- Duplicate submissions do not create duplicate transactions.
+- Realtime updates work.
+- Private evidence files cannot be accessed by unauthorized users.
+- Historical rate and wallet snapshots remain unchanged.
+
+Never conduct a real money transfer or send real crypto as part of testing.
+
+Clearly distinguish test records from actual business transactions.
+
+---
+
+17. DEPLOYMENT AND FINAL DELIVERY
+
+Inspect the current Vercel and Render deployment configuration.
+
+Preserve working deployment settings.
+
+Verify the actual production environment variables.
+
+Apply database migrations safely.
+
+Deploy only the completed and verified implementation through the existing authorized deployment process.
+
+Do not claim deployment or successful integration unless verified.
+
+At completion, provide a clear report containing:
+
+1. Features fully implemented.
+2. Existing Supabase tables reused.
+3. New tables and migrations added.
+4. Existing admin login verification result.
+5. Customer BUY workflow test result.
+6. Customer SELL workflow test result.
+7. Live admin notification result.
+8. Customer tracking test result.
+9. Accounting test result.
+10. Security and RLS test results.
+11. Build, lint and type-check results.
+12. Deployment status.
+13. Missing API credentials or external integrations.
+14. Any remaining limitations.
+
+FINAL NON-NEGOTIABLE REQUIREMENT
+
+I want a real, working MAMAN HAIDAR business platform.
+
+Not just a website that looks complete.
+
+Not a dashboard displaying sample orders.
+
+Not buttons that show fake success messages.
+
+Every customer request must reach the real administrator.
+
+Every authorized administrative action must be saved in the real database.
+
+Every customer must be able to track their own order securely.
+
+Every completed transaction must have a permanent record and supporting evidence.
+
+BUILD AND VERIFY THE COMPLETE CUSTOMER-TO-ADMIN-TO-COMPLETED-TRANSACTION WORKFLOW.
