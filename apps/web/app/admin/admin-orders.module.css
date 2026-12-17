@@ -4,32 +4,33 @@
 .adminShell :global(.brand-name > span) { font-size: 14px; }
 .queue { margin-top: 26px; }
 .queueHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 15px; }
-.queueHeader h2 { margin: 3px 0 0; color: var(--emerald); font-family: var(--display); font-size: 30px; font-weight: 750; letter-spacing: -.035em; line-height: 1.2; }
-.queueEyebrow { margin: 0; color: var(--copper); font-family: var(--mono); font-size: 14px; font-weight: 650; letter-spacing: .08em; }
+.queueHeader h2 { margin: 3px 0 0; color: var(--emerald); font-family: var(--display); font-size: 30px; font-weight: 700; letter-spacing: -.035em; line-height: 1.2; }
+.queueEyebrow { margin: 0; color: var(--copper); font-family: var(--mono); font-size: 14px; font-weight: 600; letter-spacing: .06em; }
 .queueMeta { margin: 6px 0 0; color: var(--slate); font-size: 14px; }
-.refreshButton { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--emerald); border-radius: 11px; background: #fff; color: var(--emerald); font-size: 15px; font-weight: 700; padding: 0 14px; }
-.refreshButton:disabled { cursor: wait; opacity: .65; }
+.refreshButton { display: inline-flex; min-height: 50px; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--emerald); border-radius: 11px; background: #fff; color: var(--emerald); font-size: 16px; font-weight: 700; padding: 0 15px; transition: background .18s ease, color .18s ease; }
+.refreshButton:hover:not(:disabled) { background: var(--green-soft); }
+.refreshButton:disabled { cursor: wait; opacity: .72; }
 .orderGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.orderCard { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 4px 14px rgba(15,61,46,.04); padding: 18px; }
-.orderTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #edf0ed; padding-bottom: 14px; }
+.orderCard { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 4px 14px rgba(15,61,46,.04); padding: 20px; }
+.orderTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #EDF0ED; padding-bottom: 14px; }
 .orderCard :global(.status-badge) { font-size: 14px; }
-.orderId { color: var(--emerald); font-family: var(--mono); font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.orderId { color: var(--emerald); font-family: var(--mono); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .orderFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding-top: 15px; }
 .orderFact { display: grid; min-width: 0; gap: 4px; }
-.orderFact > span { color: var(--slate); font-size: 14px; font-weight: 550; }
-.orderFact > strong { color: var(--ink); font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
-.side { display: inline-flex; width: fit-content; align-items: center; border-radius: 999px; background: #fff3df; color: #99500d !important; padding: 2px 10px; }
-.sideSell { background: #e8f0eb; color: var(--emerald) !important; }
+.orderFact > span { color: var(--slate); font-size: 14px; font-weight: 500; }
+.orderFact > strong { color: var(--ink); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.side { display: inline-flex; width: fit-content; min-height: 30px; align-items: center; border-radius: 999px; background: #FEF3C7; color: #92400E !important; padding: 3px 10px; }
+.sideSell { background: var(--green-soft); color: var(--emerald) !important; }
 .empty { grid-column: 1 / -1; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--slate); font-size: 16px; padding: 22px; }
 .spinning { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) {
   .queueHeader { align-items: flex-start; flex-direction: column; }
-  .refreshButton { min-height: 48px; }
+  .refreshButton { min-height: 52px; }
   .orderGrid { grid-template-columns: 1fr; }
   .orderCard { padding: 18px; }
 }
 @media (max-width: 380px) {
-  .queueHeader h2 { font-size: 28px; }
+  .queueHeader h2 { font-size: 30px; }
   .orderFacts { grid-template-columns: 1fr; }
 }

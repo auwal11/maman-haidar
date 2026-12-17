@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { SiteFooter, SiteHeader } from './site-chrome';
 
 type Props = { side: 'BUY' | 'SELL' };
 type Result = { orderId: string; side: 'BUY' | 'SELL'; status: string; assetSymbol: string; quantity: string; network: string };
@@ -84,10 +85,7 @@ export default function OrderForm({ side }: Props) {
 
   const selling = side === 'SELL';
   return <div className="page-shell">
-    <header className="site-header inner-header"><div className="nav-wrap">
-      <Link href="/" className="brand" aria-label="MAMAN HAIDAR home"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M5 32V10h5l6.5 10L23 10h5v22h-5V18l-6.5 9L10 18v14zm25-22h6v22h-6z"/><circle cx="34" cy="8" r="2.5"/></svg></span><span className="brand-name">MAMAN HAIDAR<span>Digital Asset OTC</span></span></Link>
-      <Link href="/track" className="track-link">TRACK ORDER <ArrowRight size={16}/></Link>
-    </div></header>
+    <SiteHeader/>
     <main className="form-page">
       <Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link>
       <div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> {selling ? 'SELL ASSETS' : 'BUY ASSETS'}</div>
@@ -122,7 +120,7 @@ export default function OrderForm({ side }: Props) {
         <div className="form-safety"><ShieldCheck size={19}/><span>{selling ? 'Your order reference and WhatsApp number are required to track this request. No wallet address is shown until an administrator confirms it for this order.' : 'A private quote and order-specific payment instructions are confirmed by an administrator. A receipt upload is never treated as proof that payment arrived.'}</span></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {assets.length === 0 && !assetsLoading && <p className="form-error" role="status">{assetsError || 'No publicly available assets are currently configured. Order requests are temporarily unavailable.'}</p>}
-        <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0}>{busy ? 'Submitting securely…' : selling ? 'Submit SELL request' : 'Request BUY quote'} <ArrowRight size={17}/></button>
+        <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Submitting securely…' : selling ? 'Submit SELL request' : 'Request BUY quote'}</button>
       </form> : <section className="form-card">
         <p className="form-success" role="status">Your request was received. Keep your order reference safe and use the same WhatsApp number to track it.</p>
         <div className="order-result"><strong>YOUR ORDER REFERENCE</strong><div className="order-id">{result.orderId}</div>
@@ -132,6 +130,6 @@ export default function OrderForm({ side }: Props) {
         </div>
       </section>}
     </main>
-    <footer className="page-footer"><span>© {new Date().getFullYear()} MAMAN HAIDAR</span><span><Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms</Link></span><span>Clear steps. Order-specific instructions.</span></footer>
+    <SiteFooter/>
   </div>;
 }

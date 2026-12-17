@@ -105,7 +105,7 @@ export default function AdminPage() {
         <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)}/></div>
         <div className="field"><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)}/></div>
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="button button-primary form-submit" disabled={busy || !configured}>{busy ? 'Signing in…' : 'Sign in securely'} <ShieldCheck size={18}/></button>
+        <button className="button button-primary form-submit" disabled={busy || !configured} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ShieldCheck size={18}/>} {busy ? 'Signing in…' : 'Sign in securely'}</button>
       </form>
       <p className="admin-note">No public sign-up. First administrator setup is documented for the repository owner.</p>
       <Link href="/" className="back-link admin-back"><ArrowLeft size={16}/> Return to site</Link>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
+import { SiteFooter, SiteHeader } from '../../components/site-chrome';
 
 type TimelineItem = { status: string; at: string; message: string };
 type Tracked = {
@@ -82,10 +83,7 @@ export default function TrackPage() {
   }
 
   return <div className="page-shell">
-    <header className="site-header inner-header"><div className="nav-wrap">
-      <Link href="/" className="brand" aria-label="MAMAN HAIDAR home"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M5 32V10h5l6.5 10L23 10h5v22h-5V18l-6.5 9L10 18v14zm25-22h6v22h-6z"/><circle cx="34" cy="8" r="2.5"/></svg></span><span className="brand-name">MAMAN HAIDAR<span>Digital Asset OTC</span></span></Link>
-      <Link href="/sell" className="track-link">NEW ORDER <ArrowRight size={16}/></Link>
-    </div></header>
+    <SiteHeader/>
     <main className="form-page">
       <Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link>
       <div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> PRIVATE ORDER TRACKING</div><h1>Track Your <em>Order</em></h1><p>Enter both your order reference and the WhatsApp number used when placing it. Both details are required to protect your information.</p></div>
@@ -96,7 +94,7 @@ export default function TrackPage() {
             <div className="field"><label htmlFor="whatsapp">WhatsApp number</label><input id="whatsapp" value={whatsapp} onChange={event => setWhatsapp(event.target.value)} type="tel" required autoComplete="tel" minLength={8} maxLength={24} placeholder="+234 800 000 0000"/></div>
             {error && <p className="form-error" role="alert">{error}</p>}
             {message && <p className="form-success" role="status">{message}</p>}
-            <button className="button button-primary form-submit" disabled={busy}>{busy ? 'Verifying…' : 'View order status'} <ArrowRight size={17}/></button>
+            <button className="button button-primary form-submit" disabled={busy} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Verifying…' : 'View order status'}</button>
           </form>
           <div className="form-safety tracking-safety"><ShieldCheck size={19}/><span>Your details are checked privately. Failed checks use the same message whether an order exists or not.</span></div>
         </section>
@@ -112,7 +110,7 @@ export default function TrackPage() {
           {order.side === 'BUY' && order.bankInstructions && <div className="instruction-box"><h3>Order-specific payment details</h3><p>{order.bankInstructions.bank_name} · {order.bankInstructions.account_name}</p><code>{order.bankInstructions.account_number}</code><p>Amount: {order.bankInstructions.currency} {order.bankInstructions.amount_expected}</p></div>}
           {order.side === 'SELL' && order.status === 'AWAITING_CUSTOMER_TRANSFER' && order.walletInstructions && <form onSubmit={submitReference} className="transfer-reference-form">
             <div className="field"><label htmlFor="reference">Transaction hash or reference</label><input id="reference" value={reference} onChange={event => setReference(event.target.value)} required minLength={8} maxLength={160} placeholder="Paste your transaction reference"/></div>
-            <button className="button button-ghost" disabled={busy}>Submit reference <ArrowRight size={17}/></button>
+            <button className="button button-ghost" disabled={busy} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Submitting reference…' : 'Submit reference'}</button>
             <p className="helper-note">Submitting a reference does not confirm that the transfer has been received.</p>
           </form>}
           <div className="timeline"><h3>Order timeline</h3>{(order.timeline || []).map((item, index) => <div className="timeline-row" key={`${item.status}-${index}`}>
@@ -121,6 +119,6 @@ export default function TrackPage() {
         </section>}
       </div>
     </main>
-    <footer className="page-footer"><span>© {new Date().getFullYear()} MAMAN HAIDAR</span><span><Link href="/privacy">Privacy Policy</Link> · <Link href="/terms">Terms</Link></span><span>Order details are shown only after verification.</span></footer>
+    <SiteFooter/>
   </div>;
 }

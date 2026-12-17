@@ -2,10 +2,11 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Check, ChevronDown, Menu, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, ChevronDown, ShieldCheck, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MarketRates, SupportedAssets } from '../components/market-board';
+import { SiteFooter, SiteHeader } from '../components/site-chrome';
 
 const HeroScene = dynamic(() => import('../components/hero-scene'), {
   ssr: false,
@@ -23,29 +24,6 @@ const faqs = [
   ['Does uploading a receipt confirm my payment?', 'No. A receipt is information for review, not confirmation that funds arrived. An administrator verifies the business bank account independently.'],
   ['How do I follow my order?', 'Use your order reference and the WhatsApp number submitted with the request on the Track Order page.']
 ];
-
-function BrandMark({ light = false }: { light?: boolean }) {
-  return <Link href="/" className={`brand ${light ? 'brand-light' : ''}`} aria-label="MAMAN HAIDAR home">
-    <span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M5 32V10h5l6.5 10L23 10h5v22h-5V18l-6.5 9L10 18v14zm25-22h6v22h-6z"/><circle cx="34" cy="8" r="2.5"/></svg></span>
-    <span className="brand-name">MAMAN HAIDAR<span>Digital Asset OTC</span></span>
-  </Link>;
-}
-
-function Header() {
-  const [open, setOpen] = useState(false);
-  return <header className="site-header"><div className="nav-wrap">
-    <BrandMark/>
-    <button className="mobile-menu" onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? 'Close navigation' : 'Open navigation'}>{open ? '×' : <Menu size={22}/>}</button>
-    <nav className={`main-nav ${open ? 'nav-open' : ''}`} aria-label="Main navigation">
-      <Link href="/market" onClick={() => setOpen(false)}>Market Rates</Link>
-      <a href="#assets" onClick={() => setOpen(false)}>Supported assets</a>
-      <a href="#process" onClick={() => setOpen(false)}>How it works</a>
-      <a href="#contact" onClick={() => setOpen(false)}>Contact</a>
-      <Link href="/track" className="track-link" onClick={() => setOpen(false)}>Track order <ArrowUpRight size={17}/></Link>
-    </nav>
-    <div className="nav-actions"><Link href="/sell" className="nav-sell">SELL CRYPTO <ArrowRight size={17}/></Link></div>
-  </div></header>;
-}
 
 function Hero() {
   return <section className="hero">
@@ -92,21 +70,6 @@ function FaqSection() {
   </section>;
 }
 
-function Footer() {
-  const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_BUSINESS_NUMBER?.replace(/\D/g, '');
-  return <footer id="contact" className="footer">
-    <div className="footer-cta"><div><div className="eyebrow"><span className="eyebrow-line"/> START WITH CLARITY</div><h2>Your next move,<br/><em>made thoughtfully.</em></h2></div><div className="footer-cta-actions"><Link href="/buy" className="button button-light">BUY CRYPTO <ArrowUpRight size={18}/></Link><Link href="/sell" className="footer-secondary">SELL CRYPTO <ArrowRight size={17}/></Link><Link href="/track" className="footer-secondary">TRACK ORDER <ArrowRight size={17}/></Link></div></div>
-    <div className="footer-main"><div><BrandMark light/><p className="footer-description">A guided, transparent process for buying and selling supported digital assets. Every order is reviewed and confirmed directly.</p></div>
-      <div className="footer-links">
-        <div><span>EXPLORE</span><Link href="/buy">BUY CRYPTO</Link><Link href="/sell">SELL CRYPTO</Link><Link href="/market">Market Rates</Link><Link href="/#faq">FAQ</Link></div>
-        <div><span>YOUR ORDER</span><Link href="/track">TRACK ORDER</Link><Link href="/#contact">Contact</Link>{whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer">WhatsApp</a> : <span>WhatsApp contact is not configured</span>}</div>
-        <div><span>IMPORTANT</span><Link href="/privacy">Privacy Policy</Link><Link href="/terms">Terms and Conditions</Link></div>
-      </div>
-      <div className="footer-bottom"><span>© {new Date().getFullYear()} MAMAN HAIDAR. All rights reserved.</span><span>Digital asset transactions are subject to confirmation and applicable terms.</span><span className="footer-location">MAMAN HAIDAR</span></div>
-    </div>
-  </footer>;
-}
-
 export default function HomePage() {
-  return <><Header/><main><Hero/><MarketRates/><SupportedAssets/><ProcessSection/><FaqSection/></main><Footer/></>;
+  return <><SiteHeader/><main><Hero/><MarketRates/><SupportedAssets/><ProcessSection/><FaqSection/></main><SiteFooter/></>;
 }

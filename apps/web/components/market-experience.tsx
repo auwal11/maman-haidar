@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, BarChart3, ChevronDown, Menu, Search, TrendingUp, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChevronDown, Search, TrendingUp } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { SiteFooter, SiteHeader } from './site-chrome';
 import styles from './market-experience.module.css';
 
 type Network = { code?: string; display_name?: string; enabled?: boolean };
@@ -50,7 +51,6 @@ export default function MarketExperience() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
-  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -117,22 +117,7 @@ export default function MarketExperience() {
   }
 
   return <div className={styles.page}>
-    <header className={styles.header}>
-      <Link href="/" className={styles.brand} aria-label="MAMAN HAIDAR home">
-        <span className={styles.brandIcon}><BarChart3 size={23} strokeWidth={2.4}/></span>
-        <span><span className={styles.brandName}>MAMAN HAIDAR</span><span className={styles.brandSub}>CRYPTO EXCHANGE</span></span>
-      </Link>
-      <nav id="market-navigation" className={`${styles.headerLinks} ${menuOpen ? styles.headerLinksOpen : ''}`} aria-label="Main navigation">
-        <Link href="/buy" onClick={() => setMenuOpen(false)}>BUY CRYPTO</Link>
-        <Link href="/sell" onClick={() => setMenuOpen(false)}>SELL CRYPTO</Link>
-      </nav>
-      <div className={styles.headerActions}>
-        <Link href="/track">TRACK ORDER</Link>
-        <button type="button" className={styles.menuToggle} aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'} aria-expanded={menuOpen} aria-controls="market-navigation" onClick={() => setMenuOpen(open => !open)}>
-          {menuOpen ? <X size={20}/> : <Menu size={20}/>}
-        </button>
-      </div>
-    </header>
+    <SiteHeader/>
 
     <section className={styles.hero}>
       <div className={styles.heroInner}>
@@ -219,9 +204,6 @@ export default function MarketExperience() {
         <div className={styles.trackRow}><span>Already placed an order?</span><Link href="/track">Track Order <ArrowRight size={16}/></Link></div>
       </div>
     </section>
-    <footer className={styles.footer}>
-      <span>MAMAN HAIDAR CRYPTO EXCHANGE · © {new Date().getFullYear()}</span>
-      <span><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></span>
-    </footer>
+    <SiteFooter showCta={false}/>
   </div>;
 }
