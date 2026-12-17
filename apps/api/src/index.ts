@@ -7,6 +7,7 @@ import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
 import { canTransition, isBuyQuoteRespondable, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
 import { registerAdminManagementRoutes } from './admin-management.routes.js';
 
+async function main() {
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.body.whatsapp', 'req.body.phone', 'res.headers.set-cookie'] }, bodyLimit: 64 * 1024 });
 const origin = process.env.WEB_ORIGIN;
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -181,3 +182,9 @@ registerAdminManagementRoutes(app, adminClient, phoneDigest, requireDb);
 
 const port = Number(process.env.NODE_ENV === 'production' ? process.env.PORT ?? 3001 : process.env.API_PORT ?? 3001);
 await app.listen({ port, host: '0.0.0.0' });
+}
+
+void main().catch((error) => {
+  console.error('API startup failed', error);
+  process.exitCode = 1;
+});
