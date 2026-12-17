@@ -23,9 +23,10 @@ type PublicAsset = {
   symbol: string;
   display_name?: string;
   ask_before_sending?: boolean;
+  category?: 'LAUNCHED' | 'PRE_LAUNCH' | 'STABLECOIN' | 'OTHER';
   asset_networks?: AssetNetwork[] | null;
 };
-type Filter = 'all' | 'available' | 'ask' | 'rates';
+type Filter = 'all' | 'launched' | 'prelaunch' | 'stablecoin';
 
 function networkList(asset: PublicAsset): Network[] {
   const byCode = new Map<string, Network>();
@@ -94,9 +95,9 @@ export default function MarketExperience() {
       const assetRates = ratesBySymbol.get(asset.symbol) ?? [];
       const askBeforeSending = Boolean(asset.ask_before_sending);
       const matchesFilter = filter === 'all'
-        || (filter === 'available' && !askBeforeSending)
-        || (filter === 'ask' && askBeforeSending)
-        || (filter === 'rates' && assetRates.length > 0);
+        || (filter === 'launched' && asset.category === 'LAUNCHED')
+        || (filter === 'prelaunch' && asset.category === 'PRE_LAUNCH')
+        || (filter === 'stablecoin' && asset.category === 'STABLECOIN');
       const networks = [...networkList(asset).flatMap(network => [network.code ?? '', network.display_name ?? '']), ...assetRates.flatMap(rate => networkNames(rate.networks))].join(' ');
       const matchesSearch = `${asset.symbol} ${asset.display_name ?? ''} ${networks}`.toLowerCase().includes(search);
       return matchesFilter && matchesSearch;
@@ -121,9 +122,9 @@ export default function MarketExperience() {
 
   const filters: Array<[Filter, string]> = [
     ['all', 'All Assets'],
-    ['available', 'Available'],
-    ['ask', 'Ask Before Sending'],
-    ['rates', 'Published Rates']
+    ['launched', 'Launched'],
+    ['prelaunch', 'Pre-launch'],
+    ['stablecoin', 'Stablecoin']
   ];
 
   return <div className={styles.page}>
@@ -168,7 +169,7 @@ export default function MarketExperience() {
               <span className={styles.assetMark} aria-hidden="true">{asset.symbol.slice(0, 2)}</span>
               <div className={styles.assetIdentity}>
                 <strong className={styles.assetName}>{asset.display_name ?? asset.symbol}</strong>
-                <span className={styles.assetSymbol}>{asset.symbol}</span>
+                <span className={styles.assetSymbol}>{asset.symbol} · {asset.category === 'PRE_LAUNCH' ? 'Pre-launch' : asset.category === 'STABLECOIN' ? 'Stablecoin' : 'Launched'}</span>
               </div>
               <div className={styles.assetRate}>
                 {rateSummary ?? (ratesState === 'loading' ? 'Checking…' : 'On request')}
@@ -193,7 +194,7 @@ export default function MarketExperience() {
                   <strong className={styles.rateAmount}>{rate.currency.trim()} {rate.unit_rate} / unit</strong>
                 </div>)}
               </> : <p className={styles.detailsNote}>{askBeforeSending ? 'Ask MAMAN HAIDAR to confirm availability, the network and the terms for your order before sending.' : ratesState === 'unavailable' ? 'Published rate information is currently unavailable. Confirm the rate and network before sending.' : 'No SELL rate is currently published for this asset. Ask for current terms before sending.'}</p>}
-              <Link href={`/sell?asset=${encodeURIComponent(asset.symbol)}`} className={`${styles.sellLink} ${styles.sellLinkDetails}`}>Sell {asset.symbol} <ArrowRight size={17}/></Link>
+              {askBeforeSending ? <div className={styles.askNotice}>Ask Before Sending — confirm availability and instructions before sending.</div> : <Link href={`/sell?asset=${encodeURIComponent(asset.symbol)}`} className={`${styles.sellLink} ${styles.sellLinkDetails}`}>Sell {asset.symbol} <ArrowRight size={17}/></Link>}
             </div>}
           </article>;
         })}

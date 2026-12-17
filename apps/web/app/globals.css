@@ -227,7 +227,7 @@ img, canvas { max-width: 100%; }
 .form-submit { width: 100%; min-width: 220px; margin-top: 2px; }
 .form-error, .form-success { margin: 14px 0; border: 1px solid transparent; border-radius: 14px; font-size: 15px; line-height: 1.6; padding: 12px 14px; }
 .form-error { border-color: #FECACA; background: #FEF2F2; color: #991B1B; }
-.form-success { display: flex; min-height: 58px; align-items: center; border-color: transparent; background: #E8F4EC; color: #176B50; font-size: 18px; font-weight: 700; }
+.form-success { display: flex; min-height: 58px; align-items: center; gap: 10px; border-color: transparent; background: #E8F4EC; color: #176B50; font-size: 18px; font-weight: 700; }
 .order-result { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 20px; }
 .order-result > strong { color: var(--slate); font-family: var(--mono); font-size: 14px; letter-spacing: .05em; }
 .order-id { display: inline-block; margin-top: 8px; color: var(--emerald); font-family: var(--mono); font-size: 18px; font-weight: 600; letter-spacing: .02em; overflow-wrap: anywhere; }

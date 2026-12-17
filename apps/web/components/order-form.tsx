@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { SiteFooter, SiteHeader } from './site-chrome';
 
@@ -127,7 +127,7 @@ export default function OrderForm({ side }: Props) {
         {assets.length === 0 && !assetsLoading && <p className="form-error" role="status">{assetsError || 'No publicly available assets are currently configured. Order requests are temporarily unavailable.'}</p>}
         <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Placing Order…' : selling ? 'SELL CRYPTO' : 'BUY CRYPTO'}</button>
       </form> : <section className="form-card">
-        <p className="form-success" role="status">✓&nbsp; Order Submitted Successfully</p>
+        <p className="form-success" role="status"><CheckCircle2 size={22} aria-hidden="true" /> Order Submitted Successfully</p>
         <div className="order-result"><strong>YOUR ORDER REFERENCE</strong><div className="order-id">{result.orderId}</div>
           <p>{result.side} · {result.assetSymbol} · {result.quantity} · {result.network}<br/>Status: {result.status}</p>
           <p>{selling ? 'Wait for the administrator to confirm your terms and receiving wallet before sending any digital asset.' : 'Your administrator will prepare a private quote. No public BUY rate or payment account is provided at this stage.'}</p>
