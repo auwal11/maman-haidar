@@ -7,6 +7,28 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@fastify/cors':
+        specifier: ^11.1.0
+        version: 11.4.3
+      '@fastify/helmet':
+        specifier: ^13.0.2
+        version: 13.2.1
+      '@fastify/rate-limit':
+        specifier: ^10.3.0
+        version: 10.3.0
+      '@maman/shared':
+        specifier: workspace:*
+        version: link:packages/shared
+      '@supabase/supabase-js':
+        specifier: ^2.57.4
+        version: 2.120.0
+      fastify:
+        specifier: ^5.6.1
+        version: 5.12.9
+      zod:
+        specifier: ^4.1.12
+        version: 4.6.7
     devDependencies:
       concurrently:
         specifier: ^9.2.1
