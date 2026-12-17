@@ -11,16 +11,26 @@
 .refreshButton:hover:not(:disabled) { background: var(--green-soft); }
 .refreshButton:disabled { cursor: wait; opacity: .72; }
 .orderGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.orderCard { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 4px 14px rgba(15,61,46,.04); padding: 20px; }
+.orderCard { min-width: 0; border: 1px solid #DDE3DF; border-radius: 20px; background: #fff; box-shadow: 0 5px 16px rgba(15,61,46,.045); padding: 20px; }
 .orderTop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #EDF0ED; padding-bottom: 14px; }
 .orderCard :global(.status-badge) { font-size: 14px; }
 .orderId { color: var(--emerald); font-family: var(--mono); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.orderFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding-top: 15px; }
+.orderHeadline { display: grid; gap: 4px; margin: 17px 0 18px; }
+.orderHeadline > strong { color: #111827; font-family: var(--display); font-size: 29px; letter-spacing: -.035em; line-height: 1.1; }
+.orderHeadline > span { color: #68747C; font-size: 15px; }
+.orderFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; padding-top: 0; }
 .orderFact { display: grid; min-width: 0; gap: 4px; }
 .orderFact > span { color: var(--slate); font-size: 14px; font-weight: 500; }
 .orderFact > strong { color: var(--ink); font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
 .side { display: inline-flex; width: fit-content; min-height: 30px; align-items: center; border-radius: 999px; background: #FEF3C7; color: #92400E !important; padding: 3px 10px; }
 .sideSell { background: var(--green-soft); color: var(--emerald) !important; }
+.orderActions { display: grid; gap: 10px; margin-top: 19px; }
+.whatsappButton { display: flex; min-height: 52px; align-items: center; justify-content: center; border-radius: 999px; background: #08A84F; color: #fff; font-size: 16px; font-weight: 700; text-align: center; transition: background .18s ease, transform .18s ease; }
+.whatsappButton:hover { background: #078D43; transform: translateY(-1px); }
+.whatsappMissing { display: block; border-radius: 12px; background: #F4F6F4; color: var(--slate); font-size: 14px; padding: 13px; text-align: center; }
+.advanceButton { min-height: 46px; border: 1px solid var(--emerald); border-radius: 11px; background: #fff; color: var(--emerald); font-size: 15px; font-weight: 700; }
+.advanceButton:hover:not(:disabled) { background: var(--green-soft); }
+.advanceButton:disabled { cursor: wait; opacity: .65; }
 .empty { grid-column: 1 / -1; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--slate); font-size: 16px; padding: 22px; }
 .spinning { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -29,6 +39,7 @@
   .refreshButton { min-height: 52px; }
   .orderGrid { grid-template-columns: 1fr; }
   .orderCard { padding: 18px; }
+  .orderHeadline > strong { font-size: 28px; }
 }
 @media (max-width: 380px) {
   .queueHeader h2 { font-size: 30px; }

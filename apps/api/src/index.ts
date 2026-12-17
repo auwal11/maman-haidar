@@ -3,7 +3,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createCipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import { canTransition, isBuyQuoteRespondable, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
 import { registerAdminManagementRoutes } from './admin-management.routes.js';
 
@@ -44,6 +44,21 @@ function encryptPhone(phone: string): string {
   const iv = randomBytes(12); const cipher = createCipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), iv);
   const encrypted = Buffer.concat([cipher.update(phone, 'utf8'), cipher.final()]);
   return `${iv.toString('hex')}.${cipher.getAuthTag().toString('hex')}.${encrypted.toString('hex')}`;
+}
+function decryptPhone(value: string): string | null {
+  if (!encryptionKey || !/^[0-9a-f]{64}$/i.test(encryptionKey)) return null;
+  try {
+    const [ivHex, tagHex, encryptedHex] = value.split('.');
+    if (!ivHex || !tagHex || !encryptedHex) return null;
+    const decipher = createDecipheriv('aes-256-gcm', Buffer.from(encryptionKey, 'hex'), Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    return Buffer.concat([decipher.update(Buffer.from(encryptedHex, 'hex')), decipher.final()]).toString('utf8');
+  } catch { return null; }
+}
+function whatsappUrl(phone: string | null, orderId: string): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, '');
+  return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(`Hello, this is MAMAN HAIDAR regarding order ${orderId}.`)}` : null;
 }
 function generateOrderId(): string {
   const token = randomBytes(5).toString('hex').toUpperCase().replace(/[01]/g, '2');
@@ -154,13 +169,20 @@ app.get('/api/v1/admin/orders', async (request, reply) => {
   const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
   const query = request.query as { side?: string; status?: string; search?: string; limit?: string; offset?: string };
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 30)); const offset = Math.max(0, Number(query.offset) || 0);
-  let builder = auth.client.from('orders').select('id,order_id,side,asset_id,asset_symbol,network_id,network_code,quantity,status,created_at,updated_at', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let builder = auth.client.from('orders').select('id,order_id,side,asset_id,asset_symbol,network_id,network_code,quantity,status,created_at,updated_at,whatsapp_encrypted,initial_rate_snapshot', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
   if (query.side === 'BUY' || query.side === 'SELL') builder = builder.eq('side', query.side);
   if (query.status) builder = builder.eq('status', query.status);
   if (query.search && /^MH-\d{4}-[A-Z2-9]{8}$/.test(query.search)) builder = builder.eq('order_id', query.search);
   const result = await builder;
   if (result.error) return reply.code(503).send({ ok: false, error: 'Orders are unavailable.' });
-  return { ok: true, data: { items: result.data ?? [], count: result.count ?? 0, limit, offset } };
+  const items = (result.data ?? []).map(order => {
+    const snapshot = order.initial_rate_snapshot as { unitRate?: string; currency?: string } | null;
+    const rate = snapshot?.unitRate ? Number(snapshot.unitRate) : null;
+    const quantity = Number(order.quantity);
+    const estimatedValue = rate !== null && Number.isFinite(quantity) ? { amount: String(rate * quantity), currency: snapshot?.currency ?? 'NGN' } : null;
+    return { ...order, whatsappUrl: whatsappUrl(decryptPhone(order.whatsapp_encrypted), order.order_id), estimatedValue };
+  });
+  return { ok: true, data: { items, count: result.count ?? 0, limit, offset } };
 });
 app.patch('/api/v1/admin/orders/:orderId/status', async (request, reply) => {
   const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });

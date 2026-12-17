@@ -143,11 +143,11 @@ export default function MarketExperience() {
 
     <main className={styles.content}>
       <div className={styles.contentHeading}>
-        <div><p className={styles.sectionEyebrow}>EXPLORE THE MARKET</p><h2>Available Assets</h2></div>
+        <div><p className={styles.sectionEyebrow}>EXPLORE THE MARKET</p><h2>Explore Assets</h2></div>
         <p>Only assets and SELL rates configured by MAMAN HAIDAR appear here.</p>
       </div>
       <label className={styles.search}>
-        <Search size={20} aria-hidden="true"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search coin or symbol..." aria-label="Search assets by name, symbol or network"/>
+        <Search size={20} aria-hidden="true"/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search asset or token..." aria-label="Search assets by name, symbol or network"/>
       </label>
       <div className={styles.filters} role="group" aria-label="Filter assets">
         {filters.map(([value, label]) => <button key={value} type="button" className={`${styles.filter} ${filter === value ? styles.filterActive : ''}`} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
@@ -172,7 +172,7 @@ export default function MarketExperience() {
               </div>
               <div className={styles.assetRate}>
                 {rateSummary ?? (ratesState === 'loading' ? 'Checking…' : 'On request')}
-                {rateSummary && <small>Published SELL rate</small>}
+                {rateSummary && <small>SELL RATE</small>}
                 {!rateSummary && ratesState === 'ready' && <small>No published rate</small>}
                 {!rateSummary && ratesState === 'unavailable' && <small>Rate unavailable</small>}
               </div>

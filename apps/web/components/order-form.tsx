@@ -125,9 +125,9 @@ export default function OrderForm({ side }: Props) {
         <div className="form-safety"><ShieldCheck size={19}/><span>{selling ? 'Your order reference and WhatsApp number are required to track this request. No wallet address is shown until an administrator confirms it for this order.' : 'A private quote and order-specific payment instructions are confirmed by an administrator. A receipt upload is never treated as proof that payment arrived.'}</span></div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {assets.length === 0 && !assetsLoading && <p className="form-error" role="status">{assetsError || 'No publicly available assets are currently configured. Order requests are temporarily unavailable.'}</p>}
-        <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Submitting securely…' : selling ? 'Submit SELL request' : 'Request BUY quote'}</button>
+        <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Placing Order…' : selling ? 'SELL CRYPTO' : 'BUY CRYPTO'}</button>
       </form> : <section className="form-card">
-        <p className="form-success" role="status">Your request was received. Keep your order reference safe and use the same WhatsApp number to track it.</p>
+        <p className="form-success" role="status">✓&nbsp; Order Submitted Successfully</p>
         <div className="order-result"><strong>YOUR ORDER REFERENCE</strong><div className="order-id">{result.orderId}</div>
           <p>{result.side} · {result.assetSymbol} · {result.quantity} · {result.network}<br/>Status: {result.status}</p>
           <p>{selling ? 'Wait for the administrator to confirm your terms and receiving wallet before sending any digital asset.' : 'Your administrator will prepare a private quote. No public BUY rate or payment account is provided at this stage.'}</p>

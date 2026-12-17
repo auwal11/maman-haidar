@@ -8,7 +8,7 @@ import { apiUrl } from '../../lib/api';
 import styles from './admin-orders.module.css';
 import AdminManagement from '../../components/admin-management';
 
-type Order = { order_id: string; side: string; asset_symbol: string; network_code: string; quantity: string; status: string; created_at: string; updated_at?: string };
+type Order = { order_id: string; side: string; asset_symbol: string; network_code: string; quantity: string; status: string; created_at: string; updated_at?: string; whatsappUrl?: string | null; estimatedValue?: { amount: string; currency: string } | null };
 type AdminData = {
   stats: { totalOrders: number; newOrders: number; pendingBuy: number; pendingSell: number; completed: number };
   orders: Order[];
@@ -21,6 +21,16 @@ if (url && anon) authClient = createClient(url, anon, { auth: { persistSession: 
 
 const statusLabel = (status: string) => status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
 const sideLabel = (side: string) => side === 'SELL' ? 'SELL' : 'BUY';
+const nextStatus: Record<string, string> = {
+  SUBMITTED: 'AWAITING_ADMIN_CONTACT', AWAITING_ADMIN_CONTACT: 'AWAITING_TERMS_CONFIRMATION',
+  AWAITING_TERMS_CONFIRMATION: 'AWAITING_WALLET_CONFIRMATION', AWAITING_WALLET_CONFIRMATION: 'AWAITING_CUSTOMER_TRANSFER',
+  TRANSFER_REPORTED: 'CRYPTO_UNDER_VERIFICATION', CRYPTO_UNDER_VERIFICATION: 'CRYPTO_CONFIRMED',
+  CRYPTO_CONFIRMED: 'PAYOUT_PROCESSING', PAYOUT_PROCESSING: 'COMPLETED',
+  AWAITING_QUOTE: 'QUOTE_SENT', AWAITING_CUSTOMER_ACCEPTANCE: 'QUOTE_ACCEPTED',
+  QUOTE_ACCEPTED: 'AWAITING_PAYMENT_DETAILS', AWAITING_CUSTOMER_PAYMENT: 'RECEIPT_SUBMITTED',
+  RECEIPT_SUBMITTED: 'PAYMENT_UNDER_REVIEW', PAYMENT_UNDER_REVIEW: 'PAYMENT_CONFIRMED',
+  PAYMENT_CONFIRMED: 'CRYPTO_TRANSFER_PROCESSING', CRYPTO_TRANSFER_PROCESSING: 'COMPLETED'
+};
 
 export default function AdminPage() {
   const [email, setEmail] = useState('');
@@ -88,6 +98,22 @@ export default function AdminPage() {
     setLastUpdated(null);
   }
 
+  async function advanceOrder(order: Order) {
+    const status = nextStatus[order.status];
+    if (!status || busy) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(apiUrl(`/admin/orders/${encodeURIComponent(order.order_id)}/status`), {
+        method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ status })
+      });
+      const payload = await response.json();
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Order status could not be updated.');
+      setRefreshCount(count => count + 1);
+    } catch (updateError) { setError(updateError instanceof Error ? updateError.message : 'Order status could not be updated.'); }
+    finally { setBusy(false); }
+  }
+
   const summary = data ? [
     ['Total orders', data.stats.totalOrders], ['New orders', data.stats.newOrders], ['Pending BUY', data.stats.pendingBuy], ['Pending SELL', data.stats.pendingSell], ['Completed', data.stats.completed]
   ] as Array<[string, number]> : [];
@@ -123,15 +149,19 @@ export default function AdminPage() {
             <button className={styles.refreshButton} type="button" onClick={() => setRefreshCount(count => count + 1)} disabled={busy}><RefreshCw size={17} className={busy ? styles.spinning : ''}/>{busy ? 'Refreshing…' : 'Refresh queue'}</button>
           </div>
           <div className={styles.orderGrid}>
-            {data.orders.map(order => <article className={styles.orderCard} key={order.order_id}>
+            {data.orders.map(order => { const next = nextStatus[order.status]; return <article className={styles.orderCard} key={order.order_id}>
               <div className={styles.orderTop}><code className={styles.orderId}>{order.order_id}</code><span className="status-badge" data-status={order.status}>{statusLabel(order.status)}</span></div>
+              <div className={styles.orderHeadline}><strong>{order.quantity} {order.asset_symbol}</strong><span>{sideLabel(order.side)} · Customer order</span></div>
               <div className={styles.orderFacts}>
-                <div className={styles.orderFact}><span>Order type</span><strong className={`${styles.side} ${order.side === 'SELL' ? styles.sideSell : ''}`}>{sideLabel(order.side)}</strong></div>
-                <div className={styles.orderFact}><span>Asset &amp; quantity</span><strong>{order.asset_symbol} · {order.quantity}</strong></div>
+                <div className={styles.orderFact}><span>Estimated value</span><strong>{order.estimatedValue ? `${order.estimatedValue.currency} ${Number(order.estimatedValue.amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}` : 'Private quote'}</strong></div>
                 <div className={styles.orderFact}><span>Network</span><strong>{order.network_code}</strong></div>
                 <div className={styles.orderFact}><span>Created</span><strong>{new Date(order.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</strong></div>
               </div>
-            </article>)}
+              <div className={styles.orderActions}>
+                {order.whatsappUrl ? <a className={styles.whatsappButton} href={order.whatsappUrl} target="_blank" rel="noreferrer">◯ Contact on WhatsApp</a> : <span className={styles.whatsappMissing}>Customer contact unavailable</span>}
+                {next && <button className={styles.advanceButton} type="button" onClick={() => advanceOrder(order)} disabled={busy}>{busy ? 'Updating…' : `Move to ${statusLabel(next)}`}</button>}
+              </div>
+            </article>; })}
             {data.orders.length === 0 && <p className={styles.empty}>No orders have been created.</p>}
           </div>
         </section>
