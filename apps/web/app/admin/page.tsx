@@ -3,12 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { ArrowLeft, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
+import styles from './admin-orders.module.css';
 
+type Order = { order_id: string; side: string; asset_symbol: string; network_code: string; quantity: string; status: string; created_at: string; updated_at?: string };
 type AdminData = {
   stats: { totalOrders: number; newOrders: number; pendingBuy: number; pendingSell: number; completed: number };
-  orders: Array<{ order_id: string; side: string; asset_symbol: string; network_code: string; quantity: string; status: string; created_at: string }>;
+  orders: Order[];
 };
 
 let authClient: SupabaseClient | null = null;
@@ -17,6 +19,7 @@ const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 if (url && anon) authClient = createClient(url, anon, { auth: { persistSession: true, autoRefreshToken: true } });
 
 const statusLabel = (status: string) => status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
+const sideLabel = (side: string) => side === 'SELL' ? 'SELL' : 'BUY';
 
 export default function AdminPage() {
   const [email, setEmail] = useState('');
@@ -26,6 +29,8 @@ export default function AdminPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [configured, setConfigured] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null);
 
   useEffect(() => {
     setConfigured(Boolean(authClient));
@@ -38,6 +43,7 @@ export default function AdminPage() {
     if (!token) return;
     let active = true;
     setBusy(true);
+    setError('');
     Promise.all([
       fetch(apiUrl('/admin/dashboard'), { headers: { authorization: `Bearer ${token}` } }),
       fetch(apiUrl('/admin/orders?limit=20'), { headers: { authorization: `Bearer ${token}` } })
@@ -46,12 +52,15 @@ export default function AdminPage() {
       if (!dashboardResponse.ok || !ordersResponse.ok) throw new Error('Administrator data is unavailable.');
       const dashboard = await dashboardResponse.json();
       const orders = await ordersResponse.json();
-      if (active) setData({ stats: dashboard.data, orders: orders.data.items });
+      if (active) {
+        setData({ stats: dashboard.data, orders: orders.data.items });
+        setLastUpdated(new Date().toISOString());
+      }
     }).catch(fetchError => {
       if (active) setError(fetchError instanceof Error ? fetchError.message : 'Administrator data is unavailable.');
     }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [token]);
+  }, [token, refreshCount]);
 
   async function login(event: React.FormEvent) {
     event.preventDefault();
@@ -75,9 +84,14 @@ export default function AdminPage() {
     await authClient?.auth.signOut();
     setToken('');
     setData(null);
+    setLastUpdated(null);
   }
 
-  return <main className="admin-shell">
+  const summary = data ? [
+    ['Total orders', data.stats.totalOrders], ['New orders', data.stats.newOrders], ['Pending BUY', data.stats.pendingBuy], ['Pending SELL', data.stats.pendingSell], ['Completed', data.stats.completed]
+  ] as Array<[string, number]> : [];
+
+  return <main className={`admin-shell ${styles.adminShell}`}>
     <div className="admin-nav">
       <Link href="/" className="brand" aria-label="MAMAN HAIDAR home"><span className="brand-mark" aria-hidden="true"><svg viewBox="0 0 42 42"><path d="M5 32V10h5l6.5 10L23 10h5v22h-5V18l-6.5 9L10 18v14zm25-22h6v22h-6z"/><circle cx="34" cy="8" r="2.5"/></svg></span><span className="brand-name">MAMAN HAIDAR<span>Administrator</span></span></Link>
       {token && <button className="button button-ghost" onClick={logout}><LogOut size={17}/> Sign out</button>}
@@ -98,23 +112,28 @@ export default function AdminPage() {
     </section> : <>
       <div className="eyebrow"><span className="eyebrow-line"/> OPERATIONS OVERVIEW</div>
       <h1 className="admin-title">Order desk</h1>
-      {busy && <p className="admin-feedback" role="status">Loading current records…</p>}
       {error && <p className="form-error" role="alert">{error}</p>}
+      {busy && <p className="admin-feedback" role="status">Loading current records…</p>}
       {data && <>
-        <div className="admin-grid">{[
-          ['Total orders', data.stats.totalOrders], ['New orders', data.stats.newOrders], ['Pending BUY', data.stats.pendingBuy], ['Pending SELL', data.stats.pendingSell], ['Completed', data.stats.completed]
-        ].map(([label, value]) => <article className="admin-stat" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
-        <div className="admin-list" aria-label="Recent orders">
-          <div className="admin-list-head"><span>ORDER REFERENCE</span><span>TYPE</span><span>ASSET</span><span>STATUS</span><span>CREATED</span></div>
-          {data.orders.map(order => <div className="admin-order" key={order.order_id}>
-            <code data-label="Order reference">{order.order_id}</code>
-            <span data-label="Type">{order.side}</span>
-            <span data-label="Asset">{order.asset_symbol} · {order.network_code} · {order.quantity}</span>
-            <span data-label="Status"><span className="status-badge" data-status={order.status}>{statusLabel(order.status)}</span></span>
-            <span data-label="Created">{new Date(order.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</span>
-          </div>)}
-          {data.orders.length === 0 && <p className="admin-empty">No orders have been created.</p>}
-        </div>
+        <div className="admin-grid">{summary.map(([label, value]) => <article className="admin-stat" key={label}><span>{label}</span><strong>{value}</strong></article>)}</div>
+        <section className={styles.queue} aria-labelledby="incoming-orders-title">
+          <div className={styles.queueHeader}>
+            <div><p className={styles.queueEyebrow}>ORDER QUEUE</p><h2 id="incoming-orders-title">Incoming Orders</h2><p className={styles.queueMeta}>{lastUpdated ? `Updated ${new Date(lastUpdated).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' })} WAT` : 'Order records'}</p></div>
+            <button className={styles.refreshButton} type="button" onClick={() => setRefreshCount(count => count + 1)} disabled={busy}><RefreshCw size={17} className={busy ? styles.spinning : ''}/>{busy ? 'Refreshing…' : 'Refresh queue'}</button>
+          </div>
+          <div className={styles.orderGrid}>
+            {data.orders.map(order => <article className={styles.orderCard} key={order.order_id}>
+              <div className={styles.orderTop}><code className={styles.orderId}>{order.order_id}</code><span className="status-badge" data-status={order.status}>{statusLabel(order.status)}</span></div>
+              <div className={styles.orderFacts}>
+                <div className={styles.orderFact}><span>Order type</span><strong className={`${styles.side} ${order.side === 'SELL' ? styles.sideSell : ''}`}>{sideLabel(order.side)}</strong></div>
+                <div className={styles.orderFact}><span>Asset &amp; quantity</span><strong>{order.asset_symbol} · {order.quantity}</strong></div>
+                <div className={styles.orderFact}><span>Network</span><strong>{order.network_code}</strong></div>
+                <div className={styles.orderFact}><span>Created</span><strong>{new Date(order.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</strong></div>
+              </div>
+            </article>)}
+            {data.orders.length === 0 && <p className={styles.empty}>No orders have been created.</p>}
+          </div>
+        </section>
       </>}
     </>}
   </main>;
