@@ -29,6 +29,12 @@ function failed(reply: FastifyReply, error: { message?: string } | null, status 
 }
 
 export function registerAdminManagementRoutes(app: FastifyInstance, authenticate: Authenticate, phoneDigest: (phone: string) => string, getClient: () => SupabaseClient) {
+  app.get('/api/v1/admin/bank-accounts', async (request, reply) => {
+    const auth = await privileged(request, reply, authenticate, false); if (!auth) return;
+    const result = await auth.client.from('bank_accounts').select('id,bank_name,account_name,currency').eq('active', true).order('created_at', {ascending:false}).limit(100);
+    if (result.error) return reply.code(503).send({ok:false,error:'Bank accounts are unavailable.'});
+    return {ok:true,data:result.data??[]};
+  });
   app.get('/api/v1/admin/config', async (request, reply) => {
     const auth = await privileged(request, reply, authenticate, true); if (!auth) return;
     const c = auth.client;

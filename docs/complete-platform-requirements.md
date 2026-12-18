@@ -1,5 +1,17 @@
 MAMAN HAIDAR — COMPLETE LIVE OTC EXCHANGE PLATFORM IMPLEMENTATION
 
+## Current implementation flow and safety constraints
+
+The current customer request flow is quote-first and manual. BUY and SELL forms collect an enabled asset, quantity and WhatsApp contact; network confirmation is coordinated per order after submission. BUY request creation does not require a destination wallet. Both sides support private, order-specific expiring quote cards and customer accept/decline actions. Acceptance is not proof of payment, asset receipt or delivery.
+
+For BUY, only an accepted unexpired quote plus administrator confirmation of a supported network permits the admin to explicitly attach an active matching-currency bank account. Customer tracking receives bank instructions only from the resulting order-specific immutable snapshot; it must never expose bank values earlier. SELL wallet instructions remain hidden until separately approved for that specific order. A payment receipt or customer transfer reference is never verification.
+
+A database INSERT trigger creates the admin notification row in the same transaction as each new order. Admin dashboard orders, statistics and unread notification counts are refreshed through authenticated API polling; browser code does not access private Supabase tables or subscribe to Supabase Realtime. Use additive migrations only, preserve existing admin/auth and historic migrations, and seed no production configuration/financial values. The new migration is additive; validate it safely in a non-production project first, then review backups, compatibility and deployment readiness before any production application. Do not apply or deploy it to production until those checks pass.
+
+These constraints supersede any conflicting requirements below that demand network/destination-wallet input at BUY request creation, implicit bank attachment on quote acceptance, or browser realtime access. Production migration and deployment remain controlled actions after safe validation. Other broad platform lifecycle requirements remain future scope unless implemented and tested; this document is not evidence they are complete.
+
+---
+
 PRIMARY OBJECTIVE
 
 Turn the existing MAMAN HAIDAR website into a fully functional, production-ready digital asset OTC exchange platform.
@@ -191,7 +203,7 @@ Incoming Orders
 
 Every new customer request must automatically appear in the incoming orders list.
 
-Use Supabase Realtime or a reliable live update mechanism.
+Use authenticated API polling for fresh orders, stats and unread counts. Browser access to private tables and direct Supabase Realtime subscriptions are not allowed; polling is the supported reliable refresh mechanism.
 
 The administrator should not need to refresh the page manually to see new orders.
 
@@ -633,7 +645,7 @@ Keep completed transaction records and historical accounting immutable through n
 
 11. REALTIME AND NOTIFICATIONS
 
-Use Supabase Realtime or another reliable event-driven mechanism.
+Use authenticated server/API polling for updates; do not expose private tables to browser subscriptions.
 
 Required live events:
 
@@ -799,7 +811,7 @@ Also test:
 - Expired quotations cannot be accepted.
 - Invalid status transitions are rejected.
 - Duplicate submissions do not create duplicate transactions.
-- Realtime updates work.
+- Polling refreshes dashboard records, statistics and unread counts without manual refresh.
 - Private evidence files cannot be accessed by unauthorized users.
 - Historical rate and wallet snapshots remain unchanged.
 

@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const OrderSide = z.enum(['BUY', 'SELL']);
 export const orderRequestSchema = z.object({
   assetSymbol: z.string().trim().min(2).max(16).regex(/^[A-Z0-9]+$/),
-  network: z.string().trim().min(2).max(60),
+  network: z.string().trim().min(2).max(60).optional(),
   quantity: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/),
   whatsapp: z.string().trim().min(8).max(24),
   destinationAddress: z.string().trim().min(8).max(160).optional(),

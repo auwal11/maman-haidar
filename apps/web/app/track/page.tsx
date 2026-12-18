@@ -1,137 +1,28 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldCheck, Send, MessageCircle } from 'lucide-react';
 import { apiUrl } from '../../lib/api';
 import { SiteFooter, SiteHeader } from '../../components/site-chrome';
 
-type TimelineItem = { status: string; at: string; message: string };
-type Tracked = {
-  orderId: string;
-  side: 'BUY' | 'SELL';
-  assetSymbol: string;
-  network: string;
-  quantity: string;
-  status: string;
-  createdAt: string;
-  timeline: TimelineItem[];
-  walletInstructions?: { address: string; network?: string; memo?: string | null; networkInstructions?: string | null } | null;
-  bankInstructions?: { bank_name: string; account_name: string; account_number: string; amount_expected: string; currency: string } | null;
-  quote?: { amount: string; currency: string; unitRate?: string; terms?: string; expiresAt?: string; status?: string; canRespond?: boolean } | null;
-  rateSnapshot?: { unitRate: string; currency: string } | null;
-};
-
-const statusLabel = (status: string) => status.replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
-
-export default function TrackPage() {
-  const [orderId, setOrderId] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  const [order, setOrder] = useState<Tracked | null>(null);
-  const [reference, setReference] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('orderId');
-    if (id) setOrderId(id);
-  }, []);
-
-  async function lookup(event?: React.FormEvent) {
-    event?.preventDefault();
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const response = await fetch(apiUrl('/orders/track'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orderId: orderId.trim(), whatsapp: whatsapp.trim() })
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error('Order details could not be verified. Check both details and try again.');
-      setOrder(payload.data);
-    } catch {
-      setOrder(null);
-      setError('Order details could not be verified. Check both details and try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitReference(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      const response = await fetch(apiUrl('/orders/transfer-reference'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ orderId, whatsapp, reference })
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Reference could not be submitted.');
-      setMessage('Reference submitted. The digital asset has not yet been confirmed as received.');
-      setReference('');
-      await lookup();
-    } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : 'Reference could not be submitted.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function decideQuote(accept: boolean) {
-    if (!order) return;
-    setBusy(true); setError(''); setMessage('');
-    try {
-      const response = await fetch(apiUrl('/orders/quote-decision'), { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({orderId:order.orderId,whatsapp,accept}) });
-      const payload=await response.json();
-      if(!response.ok||!payload.ok)throw new Error(payload.error||'Your quote response could not be recorded.');
-      await lookup();
-      setMessage(accept?'Quote accepted. Order-specific payment details are now available.':'Quote declined. No payment details have been shared.');
-    } catch (decisionError) { setError(decisionError instanceof Error?decisionError.message:'Your quote response could not be recorded.'); }
-    finally { setBusy(false); }
-  }
-
-  return <div className="page-shell order-reference-page">
-    <SiteHeader/>
-    <main className="form-page">
-      <Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link>
-      <div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> PRIVATE ORDER TRACKING</div><h1>Track Your <em>Order</em></h1><p>Enter both your order reference and the WhatsApp number used when placing it. Both details are required to protect your information.</p></div>
-      <div className="order-layout">
-        <section className="form-card">
-          <form onSubmit={lookup}>
-            <div className="field"><label htmlFor="orderId">Order reference</label><input id="orderId" value={orderId} onChange={event => setOrderId(event.target.value.toUpperCase())} required autoComplete="off" placeholder="MH-2026-ABCD2345" pattern="MH-\d{4}-[A-Z2-9]{8}"/></div>
-            <div className="field"><label htmlFor="whatsapp">WhatsApp number</label><input id="whatsapp" value={whatsapp} onChange={event => setWhatsapp(event.target.value)} type="tel" required autoComplete="tel" minLength={8} maxLength={24} placeholder="+234 800 000 0000"/></div>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            {message && <p className="form-success" role="status">{message}</p>}
-            <button className="button button-primary form-submit" disabled={busy} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Verifying…' : 'View order status'}</button>
-          </form>
-          <div className="form-safety tracking-safety"><ShieldCheck size={19}/><span>Your details are checked privately. Failed checks use the same message whether an order exists or not.</span></div>
-        </section>
-        {order && <section className="tracking-card" aria-live="polite">
-          <h2>{order.side === 'SELL' ? 'SELL order' : 'BUY order'}</h2>
-          <code className="order-id tracking-order-id">{order.orderId}</code>
-          <div className="tracking-meta"><span className="tag">{order.assetSymbol}</span><span className="tag">{order.quantity}</span><span className="tag">{order.network}</span></div>
-          <div className="tracking-status"><span>CURRENT STATUS</span><strong>{statusLabel(order.status)}</strong></div>
-          {order.side === 'SELL' && order.rateSnapshot && <div className="instruction-box"><h3>Rate recorded for this request</h3><p>{order.rateSnapshot.currency} {order.rateSnapshot.unitRate} per unit, subject to final confirmed terms.</p></div>}
-          {order.side === 'SELL' && order.walletInstructions && <div className="instruction-box"><h3>Approved deposit instructions</h3><p>Asset: {order.assetSymbol} · Network: {order.walletInstructions.network || order.network}</p><code>{order.walletInstructions.address}</code>{order.walletInstructions.memo && <p>Memo / tag: <strong>{order.walletInstructions.memo}</strong></p>}{order.walletInstructions.networkInstructions && <p>{order.walletInstructions.networkInstructions}</p>}</div>}
-          {order.side === 'SELL' && !order.walletInstructions && <div className="form-safety"><ShieldCheck size={18}/><span>Do not transfer yet. This order has no administrator-approved wallet instructions.</span></div>}
-          {order.side === 'BUY' && order.quote && <div className="instruction-box"><h3>Private quote</h3><p><strong>{order.quote.currency} {order.quote.amount}</strong> total payable{order.quote.unitRate&&<> · rate {order.quote.currency} {order.quote.unitRate} per unit</>}</p>{order.quote.terms&&<p><strong>Terms:</strong> {order.quote.terms}</p>}{order.quote.expiresAt&&<p><strong>Expires:</strong> {new Date(order.quote.expiresAt).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})} WAT</p>}{order.quote.canRespond&&<div className="quote-decision-actions"><button type="button" className="button button-primary" disabled={busy} onClick={()=>void decideQuote(true)}>Accept quote</button><button type="button" className="button button-ghost" disabled={busy} onClick={()=>void decideQuote(false)}>Decline quote</button></div>}{order.quote.status==='EXPIRED'&&!order.quote.canRespond&&<p className="helper-note">This quote has expired. Contact the administrator for a new quote.</p>}</div>}
-          {order.side === 'BUY' && order.bankInstructions && <div className="instruction-box"><h3>Order-specific payment details</h3><p>{order.bankInstructions.bank_name} · {order.bankInstructions.account_name}</p><code>{order.bankInstructions.account_number}</code><p>Amount: {order.bankInstructions.currency} {order.bankInstructions.amount_expected}</p></div>}
-          {order.side === 'SELL' && order.status === 'AWAITING_CUSTOMER_TRANSFER' && order.walletInstructions && <form onSubmit={submitReference} className="transfer-reference-form">
-            <div className="field"><label htmlFor="reference">Transaction hash or reference</label><input id="reference" value={reference} onChange={event => setReference(event.target.value)} required minLength={8} maxLength={160} placeholder="Paste your transaction reference"/></div>
-            <button className="button button-ghost" disabled={busy} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Submitting reference…' : 'Submit reference'}</button>
-            <p className="helper-note">Submitting a reference does not confirm that the transfer has been received.</p>
-          </form>}
-          <div className="timeline"><h3>Order timeline</h3>{(order.timeline || []).map((item, index) => <div className="timeline-row" key={`${item.status}-${index}`}>
-            <span className="timeline-pin"/><div><strong>{statusLabel(item.status)}</strong><p>{item.message}</p><time>{new Date(item.at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })} WAT</time></div>
-          </div>)}</div>
-        </section>}
-      </div>
-    </main>
-    <SiteFooter/>
-  </div>;
+type TimelineItem={status:string;at:string;message:string};
+type Message={id?:string;senderRole?:string;sender_role?:string;body?:string;message?:string;type?:string;createdAt?:string;created_at?:string;readAt?:string|null;quote?:{quoteId?:string;side?:string;assetSymbol?:string;quantity?:string;unitRate?:string;rate?:string;currency?:string;fees?:string;total?:string;expiresAt?:string;terms?:string;status?:string;canRespond?:boolean}|null};
+type Tracked={orderId:string;side:'BUY'|'SELL';assetSymbol:string;network:string|null;quantity:string;status:string;createdAt:string;timeline:TimelineItem[];walletInstructions?:{address:string;network?:string;memo?:string|null;networkInstructions?:string|null}|null;bankInstructions?:{bank_name:string;account_name:string;account_number:string;amount_expected:string;currency:string}|null;quote?:{quoteId?:string;amount:string;currency:string;unitRate?:string;terms?:string;expiresAt?:string;status?:string;canRespond?:boolean}|null;rateSnapshot?:{unitRate:string;currency:string}|null};
+const statusLabel=(status:string)=>status.replaceAll('_',' ').toLowerCase().replace(/\b\w/g,l=>l.toUpperCase());
+const msgRole=(m:Message)=>m.senderRole||m.sender_role||'ADMIN';
+const msgBody=(m:Message)=>m.body||m.message||'';
+export default function TrackPage(){
+ const [orderId,setOrderId]=useState(''),[whatsapp,setWhatsapp]=useState(''),[order,setOrder]=useState<Tracked|null>(null),[reference,setReference]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [tab,setTab]=useState<'details'|'chat'>('details'),[chat,setChat]=useState<Message[]>([]),[chatText,setChatText]=useState(''),[unread,setUnread]=useState(0),[chatError,setChatError]=useState('');const chatEnd=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const id=new URLSearchParams(window.location.search).get('orderId');if(id)setOrderId(id);},[]);
+ async function lookup(event?:React.FormEvent){event?.preventDefault();setBusy(true);setError('');setMessage('');try{const r=await fetch(apiUrl('/orders/track'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:orderId.trim(),whatsapp:whatsapp.trim()})});const p=await r.json();if(!r.ok||!p.ok)throw new Error();setOrder(p.data);setTab('details');}catch{setOrder(null);setError('Order details could not be verified. Check both details and try again.');}finally{setBusy(false);}}
+ async function loadChat(markRead=false){if(!order)return;try{const r=await fetch(apiUrl('/orders/chat'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.orderId,whatsapp:whatsapp.trim(),action:'history'})});const p=await r.json();if(!r.ok||!p.ok)throw new Error(p.error||'Conversation could not be loaded.');const rows=p.data?.messages||p.data?.items||p.data||[];if(Array.isArray(rows)){setChat(rows);setUnread(Number(p.data?.unreadCount??p.data?.unread_count??rows.filter((m:Message)=>msgRole(m)==='ADMIN'&&!m.readAt).length));}setChatError('');if(markRead){await fetch(apiUrl('/orders/chat'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.orderId,whatsapp:whatsapp.trim(),action:'read'})});setUnread(0);}}catch(e){setChatError(e instanceof Error?e.message:'Conversation could not be loaded.');}}
+ useEffect(()=>{if(!order)return;void loadChat(tab==='chat');const timer=window.setInterval(()=>void loadChat(tab==='chat'),5000);return()=>window.clearInterval(timer);},[order?.orderId,whatsapp,tab]);
+ useEffect(()=>{chatEnd.current?.scrollIntoView({behavior:'smooth'});},[chat]);
+ async function sendChat(e:React.FormEvent){e.preventDefault();if(!order||!chatText.trim())return;setBusy(true);setChatError('');try{const r=await fetch(apiUrl('/orders/chat'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.orderId,whatsapp:whatsapp.trim(),action:'send',message:chatText.trim()})});const p=await r.json();if(!r.ok||!p.ok)throw new Error(p.error||'Message could not be sent.');setChatText('');await loadChat(true);}catch(e){setChatError(e instanceof Error?e.message:'Message could not be sent.');}finally{setBusy(false);}}
+ async function decideQuote(quoteId:string|undefined,accept:boolean){if(!order||!quoteId)return;setBusy(true);setError('');try{const r=await fetch(apiUrl('/orders/quote-v2-decision'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.orderId,whatsapp,quoteId,accept})});const p=await r.json();if(!r.ok||!p.ok)throw new Error(p.error||'Your quote response could not be recorded.');await lookup();setMessage(accept?'Quote accepted.':'Quote declined.');}catch(e){setError(e instanceof Error?e.message:'Your quote response could not be recorded.');}finally{setBusy(false);}}
+ async function submitReference(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const r=await fetch(apiUrl('/orders/transfer-reference'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId,whatsapp,reference})});const p=await r.json();if(!r.ok||!p.ok)throw new Error(p.error||'Reference could not be submitted.');setMessage('Reference submitted. The digital asset has not yet been confirmed as received.');setReference('');await lookup();}catch(e){setError(e instanceof Error?e.message:'Reference could not be submitted.');}finally{setBusy(false);}}
+ return <div className="page-shell order-reference-page"><SiteHeader/><main className="form-page"><Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link><div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> PRIVATE ORDER TRACKING</div><h1>Track Your <em>Order</em></h1><p>Enter both your order reference and the WhatsApp number used when placing it. Both details are required to protect your information.</p></div><div className="order-layout"><section className="form-card"><form onSubmit={lookup}><div className="field"><label htmlFor="orderId">Order reference</label><input id="orderId" value={orderId} onChange={e=>setOrderId(e.target.value.toUpperCase())} required autoComplete="off" placeholder="MH-2026-ABCD2345" pattern="MH-\d{4}-[A-Z2-9]{8}"/></div><div className="field"><label htmlFor="whatsapp">WhatsApp number</label><input id="whatsapp" value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} type="tel" required autoComplete="tel" minLength={8} maxLength={24} placeholder="+234 800 000 0000"/></div>{error&&<p className="form-error" role="alert">{error}</p>}{message&&<p className="form-success" role="status">{message}</p>}<button className="button button-primary form-submit" disabled={busy}>{busy?<><span className="button-spinner"/>Verifying…</>:<>View order status<ArrowRight size={17}/></>}</button></form><div className="form-safety tracking-safety"><ShieldCheck size={19}/><span>Your details are checked privately. Failed checks use the same message whether an order exists or not.</span></div></section>
+ {order&&<section className="tracking-card" aria-live="polite"><div className="tracking-tabs" role="tablist" aria-label="Order tracking sections"><button role="tab" aria-selected={tab==='details'} onClick={()=>setTab('details')}>Order Details</button><button role="tab" aria-selected={tab==='chat'} onClick={()=>{setTab('chat');void loadChat(true);}}>Chat with MAMAN HAIDAR{unread>0&&<span className="unread-badge">{unread}</span>}</button></div>{tab==='details'?<><h2>{order.side==='SELL'?'SELL order':'BUY order'}</h2><code className="order-id tracking-order-id">{order.orderId}</code><div className="tracking-meta"><span className="tag">{order.assetSymbol}</span><span className="tag">{order.quantity}</span>{order.network&&<span className="tag">{order.network}</span>}</div><div className="tracking-status"><span>CURRENT STATUS</span><strong>{statusLabel(order.status)}</strong></div>{order.side==='SELL'&&order.rateSnapshot&&<div className="instruction-box"><h3>Rate recorded for this request</h3><p>{order.rateSnapshot.currency} {order.rateSnapshot.unitRate} per unit, subject to final confirmed terms.</p></div>}{order.side==='SELL'&&order.walletInstructions&&<div className="instruction-box"><h3>Approved deposit instructions</h3><p>Asset: {order.assetSymbol} · Network: {order.walletInstructions.network||order.network}</p><code>{order.walletInstructions.address}</code>{order.walletInstructions.memo&&<p>Memo / tag: <strong>{order.walletInstructions.memo}</strong></p>}{order.walletInstructions.networkInstructions&&<p>{order.walletInstructions.networkInstructions}</p>}</div>}{order.side==='SELL'&&!order.walletInstructions&&<div className="form-safety"><ShieldCheck size={18}/><span>Do not transfer yet. This order has no administrator-approved wallet instructions.</span></div>}{order.quote&&<div className="instruction-box"><h3>{order.side==='BUY'?'Private quote':'Order-specific offer'}</h3><p><strong>{order.quote.currency} {order.quote.amount}</strong> total payable{order.quote.unitRate&&<> · rate {order.quote.currency} {order.quote.unitRate} per unit</>}</p>{order.quote.terms&&<p><strong>Terms:</strong> {order.quote.terms}</p>}{order.quote.expiresAt&&<p><strong>Expires:</strong> {new Date(order.quote.expiresAt).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})} WAT</p>}{order.quote.canRespond&&<div className="quote-decision-actions"><button type="button" className="button button-primary" disabled={busy} onClick={()=>void decideQuote(order.quote?.quoteId,true)}>Accept {order.side==='BUY'?'Quote':'Offer'}</button><button type="button" className="button button-ghost" disabled={busy} onClick={()=>void decideQuote(order.quote?.quoteId,false)}>Decline {order.side==='BUY'?'Quote':'Offer'}</button></div>}{order.quote.status==='EXPIRED'&&<p className="helper-note">This quote has expired. Contact the administrator for a new quote.</p>}</div>}{order.side==='BUY'&&order.bankInstructions&&<div className="instruction-box"><h3>Order-specific payment details</h3><p>{order.bankInstructions.bank_name} · {order.bankInstructions.account_name}</p><code>{order.bankInstructions.account_number}</code><p>Amount: {order.bankInstructions.currency} {order.bankInstructions.amount_expected}</p></div>}{order.side==='SELL'&&order.status==='AWAITING_CUSTOMER_TRANSFER'&&order.walletInstructions&&<form onSubmit={submitReference} className="transfer-reference-form"><div className="field"><label htmlFor="reference">Transaction hash or reference</label><input id="reference" value={reference} onChange={e=>setReference(e.target.value)} required minLength={8} maxLength={160} placeholder="Paste your transaction reference"/></div><button className="button button-ghost" disabled={busy}>Submit reference</button><p className="helper-note">Submitting a reference does not confirm that the transfer has been received.</p></form>}<div className="timeline"><h3>Order timeline</h3>{(order.timeline||[]).map((item,i)=><div className="timeline-row" key={`${item.status}-${i}`}><span className="timeline-pin"/><div><strong>{statusLabel(item.status)}</strong><p>{item.message}</p><time>{new Date(item.at).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})} WAT</time></div></div>)}</div></>:<div className="customer-chat"><p className="helper-note">Private conversation for order {order.orderId}. Admin messages and quotes appear here.</p>{chatError&&<p className="form-error" role="alert">{chatError}</p>}<div className="chat-messages" aria-live="polite">{chat.map((m,i)=>{const q=m.quote;return <article key={m.id||`${i}-${m.createdAt||m.created_at}`} className={`chat-message ${msgRole(m)==='CUSTOMER'?'from-customer':'from-admin'}`}>{q||m.type==='QUOTE'?<div className="quote-card"><strong>{q?.side||order.side} OFFER</strong><p>Asset: {q?.assetSymbol||order.assetSymbol}</p><p>Quantity: {q?.quantity||order.quantity}</p><p>Rate: {q?.currency||''} {q?.unitRate||q?.rate||''}</p>{q?.fees&&<p>Fees: {q.fees}</p>}{q?.total&&<p>Total: {q.total}</p>}{q?.terms&&<p>Terms: {q.terms}</p>}{q?.expiresAt&&<p>Expires: {new Date(q.expiresAt).toLocaleString()}</p>}<small>Status: {q?.status||'Awaiting Customer Acceptance'}</small>{q?.canRespond&&<div className="quote-decision-actions"><button type="button" className="button button-primary" disabled={busy} onClick={()=>void decideQuote(q?.quoteId,true)}>{(q?.side||order.side)==='SELL'?'Accept Offer':'Accept Quote'}</button><button type="button" className="button button-ghost" disabled={busy} onClick={()=>void decideQuote(q?.quoteId,false)}>Decline</button></div>}</div>:<p>{msgBody(m)}</p>}<time>{new Date(m.createdAt||m.created_at||Date.now()).toLocaleString('en-NG',{timeZone:'Africa/Lagos'})} WAT {msgRole(m)==='CUSTOMER'&&m.readAt?' · Read':''}</time></article>;})}{chat.length===0&&<p className="helper-note">No messages yet. Send a message to your administrator here.</p>}<div ref={chatEnd}/></div><form className="chat-composer" onSubmit={sendChat}><textarea value={chatText} onChange={e=>setChatText(e.target.value)} maxLength={2000} rows={2} placeholder="Write a message…" aria-label="Message" required/><button className="button button-primary" disabled={busy||!chatText.trim()}><Send size={17}/>Send</button></form></div>}</section>}</div></main><SiteFooter/></div>;
 }

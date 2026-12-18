@@ -28,3 +28,9 @@ The `/market` experience follows the user's supplied Published Rates screen reco
 
 ## Runtime and delivery
 Local development starts the Fastify API on 3001 and Next.js on 3000; Next proxies `/api/v1` to the API. The API can be deployed separately and its public URL configured in the web app. Supabase migrations are explicit and are not run automatically against a production database on application startup. Hosting and integration setup are documented in `docs/`.
+
+
+## Order chat, quotes and live refresh
+Guest orders may be created before network confirmation. Network selection is an order-specific admin/customer coordination step; BUY requests do not expose or require destination-wallet data in this flow. BUY and SELL both use private, expiring order quotes/offers with customer accept/decline actions. Acceptance alone does not authorize payment or delivery: BUY bank instructions require a live accepted BUY quote and an administrator-confirmed supported network; the bank snapshot is attached explicitly by an authenticated administrator. SELL wallet instructions remain separately gated by explicit order-level approval.
+
+Order, chat, quote and notification tables are private: RLS is enabled, browser roles have no table grants, and the web client talks only to authenticated API routes. No browser Supabase Realtime subscription is used. The admin dashboard and order chat poll the API for changes and unread counts; polling is the supported fallback. New-order notification rows are inserted atomically by a database trigger in the order INSERT transaction. New schema is delivered as additive migrations; no production configuration values are seeded and production migrations are not applied by app startup.

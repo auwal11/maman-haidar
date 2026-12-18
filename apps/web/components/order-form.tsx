@@ -1,140 +1,35 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { SiteFooter, SiteHeader } from './site-chrome';
 
 type Props = { side: 'BUY' | 'SELL' };
-type Result = { orderId: string; side: 'BUY' | 'SELL'; status: string; assetSymbol: string; quantity: string; network: string };
-type NetworkOption = { code?: string; display_name?: string };
-type AssetOption = {
-  symbol: string;
-  display_name?: string;
-  asset_networks?: Array<{ networks?: NetworkOption | null }>;
-};
+type Result = { orderId: string; side: 'BUY' | 'SELL'; status: string; assetSymbol: string; quantity: string; whatsapp?: string; network?: string };
+type AssetOption = { id:string; symbol:string; display_name?:string; icon_path?:string|null; ask_before_sending?:boolean };
+type Rate = { asset_id:string; network_id:string; unit_rate:string; currency:string; effective_at:string; assets?:{symbol:string}; networks?:{code:string;enabled:boolean} };
+const phonePattern = /^\+?[1-9]\d{7,14}$/;
 
 export default function OrderForm({ side }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<Result | null>(null);
-  const [assets, setAssets] = useState<AssetOption[]>([]);
-  const [assetsLoading, setAssetsLoading] = useState(true);
-  const [assetsError, setAssetsError] = useState('');
-  const [assetSymbol, setAssetSymbol] = useState('');
-  const [network, setNetwork] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    fetch(apiUrl('/public/assets'))
-      .then(async response => {
-        const payload = await response.json();
-        if (!response.ok || !payload.ok) throw new Error(payload.error || 'Asset information is temporarily unavailable.');
-        return payload.data as AssetOption[];
-      })
-      .then(rows => {
-        if (!active) return;
-        setAssets(rows);
-        const requestedAsset = new URLSearchParams(window.location.search).get('asset')?.toUpperCase();
-        if (requestedAsset && rows.some(asset => asset.symbol === requestedAsset)) setAssetSymbol(requestedAsset);
-      })
-      .catch(() => { if (active) setAssetsError('Asset and network options are temporarily unavailable. Please try again later.'); })
-      .finally(() => { if (active) setAssetsLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  const selectedAsset = assets.find(asset => asset.symbol === assetSymbol);
-  const networkOptions = useMemo(() => {
-    const seen = new Set<string>();
-    return (selectedAsset?.asset_networks ?? []).flatMap(item => {
-      const networkOption = item.networks;
-      const code = networkOption?.code;
-      if (!code || seen.has(code)) return [];
-      seen.add(code);
-      return [{ code, label: networkOption?.display_name ? `${networkOption.display_name} (${code})` : code }];
-    });
-  }, [selectedAsset]);
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setBusy(true);
-    const form = new FormData(event.currentTarget);
-    const body = {
-      assetSymbol: String(form.get('assetSymbol') || ''),
-      network: String(form.get('network') || '').trim(),
-      quantity: String(form.get('quantity') || '').trim(),
-      whatsapp: String(form.get('whatsapp') || '').trim(),
-      ...(side === 'BUY' ? {
-        destinationAddress: String(form.get('destinationAddress') || '').trim(),
-        destinationMemo: String(form.get('destinationMemo') || '').trim() || undefined
-      } : {}),
-      idempotencyKey: crypto.randomUUID()
-    };
-    try {
-      const response = await fetch(apiUrl(`/orders/${side.toLowerCase()}`), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      const data = await response.json();
-      if (!response.ok || !data.ok) throw new Error(data.error || 'This service is not configured yet.');
-      setResult(data.data);
-    } catch (submissionError) {
-      setError(submissionError instanceof Error ? submissionError.message : 'The order could not be submitted. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const selling = side === 'SELL';
-  return <div className="page-shell order-reference-page">
-    <SiteHeader/>
-    <main className="form-page">
-      <Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link>
-      <div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> {selling ? 'SELL ASSETS' : 'BUY ASSETS'}</div>
-        <h1>{selling ? <>Start a SELL <em>Request</em></> : <>Start a BUY <em>Request</em></>}</h1>
-        <p>{selling ? 'Tell us what you would like to sell. We will review your request and confirm the details directly. Do not send your asset until an administrator confirms the order-specific wallet in your tracking page.' : 'Tell us what asset you want to purchase. BUY pricing is quoted privately for each order; there is no public BUY price list.'}</p>
-      </div>
-      {!result ? <form className="form-card" onSubmit={submit}>
-        <div className="form-grid">
-          <div className="field"><label htmlFor="asset">Digital asset</label>
-            <select id="asset" name="assetSymbol" required value={assetSymbol} onChange={event => { setAssetSymbol(event.target.value); setNetwork(''); }} disabled={assetsLoading || assets.length === 0}>
-              <option value="" disabled>{assetsLoading ? 'Loading configured assets…' : 'Select an asset'}</option>
-              {assets.map(asset => <option key={asset.symbol} value={asset.symbol}>{asset.symbol}{asset.display_name ? ` — ${asset.display_name}` : ''}</option>)}
-            </select>
-            <small>{assetsError || 'Only currently enabled, publicly available assets are listed.'}</small>
-          </div>
-          <div className="field"><label htmlFor="network">Network</label>
-            {networkOptions.length > 0 ? <select id="network" name="network" required value={network} onChange={event => setNetwork(event.target.value)} disabled={!assetSymbol}>
-              <option value="" disabled>Select a supported network</option>
-              {networkOptions.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
-            </select> : <input id="network" name="network" required maxLength={60} value={network} onChange={event => setNetwork(event.target.value)} placeholder="Enter the network" disabled={!assetSymbol}/ >}
-            <small>Always confirm the exact network before transferring.</small>
-          </div>
-        </div>
-        <div className="form-grid">
-          <div className="field"><label htmlFor="quantity">Quantity</label><input id="quantity" name="quantity" required inputMode="decimal" pattern="(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?" placeholder="e.g. 125.00"/><small>Enter a number using up to 12 decimal places.</small></div>
-          <div className="field"><label htmlFor="whatsapp">WhatsApp number</label><input id="whatsapp" name="whatsapp" type="tel" required autoComplete="tel" minLength={8} maxLength={24} placeholder="+234 800 000 0000"/><small>Use the number you will enter when tracking this order.</small></div>
-        </div>
-        {!selling && <>
-          <div className="field"><label htmlFor="destinationAddress">Your destination wallet address</label><input id="destinationAddress" name="destinationAddress" required autoComplete="off" maxLength={160} placeholder="Enter the wallet address you control"/><small>Double-check the address and network. We will never request a wallet password or seed phrase.</small></div>
-          <div className="field"><label htmlFor="destinationMemo">Memo or tag (if required)</label><input id="destinationMemo" name="destinationMemo" maxLength={120} placeholder="Optional network memo or tag"/></div>
-        </>}
-        <div className="form-safety"><ShieldCheck size={19}/><span>{selling ? 'Your order reference and WhatsApp number are required to track this request. No wallet address is shown until an administrator confirms it for this order.' : 'A private quote and order-specific payment instructions are confirmed by an administrator. A receipt upload is never treated as proof that payment arrived.'}</span></div>
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {assets.length === 0 && !assetsLoading && <p className="form-error" role="status">{assetsError || 'No publicly available assets are currently configured. Order requests are temporarily unavailable.'}</p>}
-        <button className="button button-primary form-submit" type="submit" disabled={busy || assets.length === 0} aria-busy={busy}>{busy ? <span className="button-spinner" aria-hidden="true"/> : <ArrowRight size={17}/>} {busy ? 'Placing Order…' : selling ? 'SELL CRYPTO' : 'BUY CRYPTO'}</button>
-      </form> : <section className="form-card">
-        <p className="form-success" role="status"><CheckCircle2 size={22} aria-hidden="true" /> Order Submitted Successfully</p>
-        <div className="order-result"><strong>YOUR ORDER REFERENCE</strong><div className="order-id">{result.orderId}</div>
-          <p>{result.side} · {result.assetSymbol} · {result.quantity} · {result.network}<br/>Status: {result.status}</p>
-          <p>{selling ? 'Wait for the administrator to confirm your terms and receiving wallet before sending any digital asset.' : 'Your administrator will prepare a private quote. No public BUY rate or payment account is provided at this stage.'}</p>
-          <Link href={`/track?orderId=${encodeURIComponent(result.orderId)}`}>Track this order <ArrowRight size={17}/></Link>
-        </div>
-      </section>}
-    </main>
-    <SiteFooter/>
-  </div>;
+  const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [result, setResult] = useState<Result|null>(null);
+  const [assets,setAssets]=useState<AssetOption[]>([]); const [rates,setRates]=useState<Rate[]>([]); const [assetsLoading,setAssetsLoading]=useState(true); const [assetsError,setAssetsError]=useState('');
+  const [assetSymbol,setAssetSymbol]=useState(''); const [quantity,setQuantity]=useState(''); const [whatsapp,setWhatsapp]=useState('');
+  const keyRef=useRef<string|null>(null);
+  useEffect(()=>{ let active=true; Promise.all([fetch(apiUrl('/public/assets')),fetch(apiUrl('/public/sell-rates'))]).then(async ([ar,rr])=>{const a=await ar.json(); if(!ar.ok||!a.ok)throw new Error(a.error||'Asset information is temporarily unavailable.'); const r=rr.ok?await rr.json():null; if(active){setAssets(a.data||[]);setRates(r?.ok?(r.data||[]):[]);const requested=new URLSearchParams(window.location.search).get('asset')?.toUpperCase();if(requested&&(a.data||[]).some((x:AssetOption)=>x.symbol===requested))setAssetSymbol(requested);}}).catch(()=>{if(active)setAssetsError('Asset information is temporarily unavailable. Please try again later.');}).finally(()=>{if(active)setAssetsLoading(false);});return()=>{active=false;};},[]);
+  const selected=assets.find(a=>a.symbol===assetSymbol);
+  const estimate=useMemo(()=>{ if(!selected||side!=='SELL')return null; const eligible=rates.filter(r=>r.asset_id===selected.id&&r.networks?.enabled!==false); const latestByPair=new Map<string,Rate>(); eligible.forEach(r=>{const old=latestByPair.get(r.network_id);if(!old||Date.parse(r.effective_at)>Date.parse(old.effective_at))latestByPair.set(r.network_id,r);}); const unique=[...latestByPair.values()]; if(!unique.length)return null; const currencies=new Set(unique.map(r=>r.currency));const values=new Set(unique.map(r=>r.unit_rate));return unique.length===1&&currencies.size===1&&values.size===1?unique[0]:null;},[selected,rates,side]);
+  const estimateTotal=()=>{ if(!estimate||!quantity||!/^\d+(?:\.\d{1,12})?$/.test(quantity))return ''; const total=Number(quantity)*Number(estimate.unit_rate);return Number.isFinite(total)?new Intl.NumberFormat('en-NG',{maximumFractionDigits:2}).format(total):'';};
+  async function submit(event:React.FormEvent<HTMLFormElement>){event.preventDefault();setError(''); const phone=whatsapp.replace(/[\s().-]/g,''); if(!selected||!quantity||!phonePattern.test(phone)){setError(!selected?'Select an available asset.':!quantity?'Enter a valid quantity.':'Enter a valid WhatsApp number with country code.');return;} if(!keyRef.current)keyRef.current=crypto.randomUUID();setBusy(true);try{const response=await fetch(apiUrl(`/orders/${side.toLowerCase()}`),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({assetSymbol:selected.symbol,quantity:quantity.trim(),whatsapp:whatsapp.trim(),idempotencyKey:keyRef.current})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||'The request could not be submitted. Please try again.');setResult({...data.data,side,assetSymbol:data.data.assetSymbol||selected.symbol,quantity:data.data.quantity||quantity,whatsapp:whatsapp.trim()});keyRef.current=null;}catch(e){setError(e instanceof Error?e.message:'The request could not be submitted. Please try again.');}finally{setBusy(false);}}
+  const selling=side==='SELL';
+  return <div className="page-shell order-reference-page"><SiteHeader/><main className="form-page"><Link href="/" className="back-link"><ArrowLeft size={17}/> Back to home</Link><div className="page-heading"><div className="eyebrow"><span className="eyebrow-line"/> {selling?'SELL ASSETS':'BUY ASSETS'}</div><h1>{selling?'Sell Your Crypto':'Buy Crypto'}</h1><p>{selling?'Choose an asset, enter the amount you want to sell, and submit your request. Our team will review it and confirm your offer.':'Choose your asset, enter the amount you want to buy, and request a private quotation from our team.'}</p></div>
+  {!result?<form className="form-card" onSubmit={submit} noValidate><div className="field"><label htmlFor="asset">Select Asset</label><select id="asset" required value={assetSymbol} onChange={e=>setAssetSymbol(e.target.value)} disabled={assetsLoading||assets.length===0}><option value="" disabled>{assetsLoading?'Loading available assets…':'Choose an asset'}</option>{assets.map(a=><option key={a.id} value={a.symbol}>{a.display_name||a.symbol} ({a.symbol}){a.ask_before_sending?' · Admin Quote Required':''}</option>)}</select><small>{assetsError||'Available assets for new requests.'}</small></div>
+  {selected&&<div className="selected-asset-card"><span className="selected-asset-mark">{selected.symbol.slice(0,2)}</span><span><strong>{selected.display_name||selected.symbol}</strong><small>{selected.symbol} · {selected.ask_before_sending?'Admin Quote Required':'Available for requests'}</small></span></div>}
+  <div className="field"><label htmlFor="quantity">{selling?'How much do you want to sell?':'How much do you want to buy?'}</label><div className="quantity-input"><input id="quantity" required inputMode="decimal" pattern="(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?" placeholder={selected?`e.g. 100 ${selected.symbol}`:'Enter quantity'} value={quantity} onChange={e=>setQuantity(e.target.value)}/>{selected&&<span>{selected.symbol}</span>}</div><small>Enter a number using up to 12 decimal places.</small></div>
+  {selling?<div className="estimate-panel"><span>Estimated Payout</span>{estimate&&estimateTotal()?<><strong>{estimate.currency} {estimateTotal()}</strong><small>{selected?.ask_before_sending?'Indicative estimate only; subject to administrator confirmation.':'Final payout will be confirmed by our admin before you send your crypto.'}</small></>:<><strong>{selected?.ask_before_sending?'Awaiting Admin Quote':'Price will be confirmed by our team.'}</strong>{selected?.ask_before_sending&&<small>Admin Quote Required</small>}</>}</div>:<div className="estimate-panel"><span>Private quotation</span><strong>Your price will be confirmed by our team.</strong></div>}
+  <div className="field"><label htmlFor="whatsapp">Your WhatsApp Number</label><input id="whatsapp" type="tel" required autoComplete="tel" minLength={8} maxLength={24} placeholder="+234 800 000 0000" value={whatsapp} onChange={e=>setWhatsapp(e.target.value)}/><small>Include your country code. We’ll use this number to verify order tracking.</small></div>
+  <div className="form-safety"><ShieldCheck size={19}/><span>{selling?'Do not send crypto until the administrator confirms the order-specific network and wallet in your tracking page.':'BUY prices remain private and order-specific. Payment details are shared only after you accept an administrator’s quote.'}</span></div>
+  {error&&<div className="form-error" role="alert"><p>{error}</p><button type="button" className="retry-button" onClick={()=>document.getElementById('asset')?.focus()}>Review details and retry</button></div>}{assets.length===0&&!assetsLoading&&<p className="form-error" role="status">{assetsError||'No assets are currently available for requests.'}</p>}
+  <button className="button button-primary form-submit" type="submit" disabled={busy||assets.length===0} aria-busy={busy}>{busy?<><span className="button-spinner" aria-hidden="true"/>Submitting Request...</>:<>{selling?'Submit SELL Request':'Request BUY Quote'}<ArrowRight size={17}/></>}</button></form>:<section className="form-card"><p className="form-success" role="status"><CheckCircle2 size={22}/> Request Submitted Successfully</p><div className="order-result"><strong>ORDER ID</strong><div className="order-id">{result.orderId}</div><p><strong>Asset:</strong> {result.assetSymbol}<br/><strong>Quantity:</strong> {result.quantity}<br/><strong>Request type:</strong> {result.side}<br/><strong>WhatsApp contact:</strong> {result.whatsapp||whatsapp}<br/><strong>Current status:</strong> {result.status}</p><p>Please wait for our admin’s response in your order tracking page. Keep your order ID and WhatsApp number private.</p><Link href={`/track?orderId=${encodeURIComponent(result.orderId)}`}>Track this order <ArrowRight size={17}/></Link></div></section>}</main><SiteFooter/></div>;
 }
