@@ -124,13 +124,19 @@ app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '1
   const order = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,initial_rate_snapshot,quote_id,quote_amount,quote_currency,quote_expires_at,quote_terms,quote_accepted_at').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
   if (order.error || !order.data) return noMatch(reply);
   const timeline = await client.from('order_status_history').select('new_status,created_at,customer_message').eq('order_id', order.data.id).eq('customer_visible', true).order('created_at');
-  const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, network: order.data.network_code, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null };
+  const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, network: order.data.network_code, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null, offers: [] };
   const genericQuote = await client.from('order_quotes').select('id,side,version,asset_symbol,quantity,unit_rate,currency,fees,total,terms,expires_at,status').eq('order_id', order.data.id).order('version', {ascending:false}).limit(1).maybeSingle();
   if (order.data.side === 'SELL') {
     if (genericQuote.data) { const q=genericQuote.data; response.quote={quoteId:q.id,side:q.side,amount:String(q.total),currency:q.currency,unitRate:String(q.unit_rate),fees:String(q.fees),total:String(q.total),assetSymbol:q.asset_symbol,quantity:String(q.quantity),terms:q.terms,expiresAt:q.expires_at,status:q.status,canRespond:q.status==='ISSUED'&&order.data.status==='AWAITING_CUSTOMER_ACCEPTANCE'&&isBuyQuoteRespondable(q.status,q.expires_at)}; }
     if (order.data.initial_rate_snapshot) response.rateSnapshot = order.data.initial_rate_snapshot;
     const wallet = await client.from('order_wallet_snapshots').select('asset_symbol,network_code,wallet_address,memo_requirement,network_instructions,approved_at').eq('order_id', order.data.id).not('approved_at', 'is', null).maybeSingle();
     if (wallet.data?.approved_at) response.walletInstructions = { asset: wallet.data.asset_symbol, network: wallet.data.network_code, address: wallet.data.wallet_address, memo: wallet.data.memo_requirement, networkInstructions: wallet.data.network_instructions };
+  } else if (order.data.side === 'BUY') {
+    const offers = await client.from('buy_offer_versions').select('id,version,asset_symbol,quantity,unit_rate,total_amount,currency,sender_type,status,accepted_at,expires_at,created_at').eq('order_id', order.data.id).order('version', { ascending: false }).limit(100);
+    if (offers.error) return reply.code(503).send({ ok: false, error: 'Order negotiation is temporarily unavailable.' });
+    response.offers = (offers.data ?? []).map((q) => ({ offerId: q.id, version: q.version, assetSymbol: q.asset_symbol, quantity: String(q.quantity), unitRate: String(q.unit_rate), total: String(q.total_amount), currency: q.currency, senderType: q.sender_type, status: q.status, acceptedAt: q.accepted_at, expiresAt: q.expires_at, createdAt: q.created_at, canRespond: q.status === 'ACTIVE' && new Date(q.expires_at).getTime() > Date.now() }));
+    const latest = (offers.data ?? [])[0];
+    if (latest) response.quote = { quoteId: latest.id, side: 'BUY', amount: String(latest.total_amount), currency: latest.currency, unitRate: String(latest.unit_rate), total: String(latest.total_amount), expiresAt: latest.expires_at, status: latest.status, canRespond: latest.status === 'ACTIVE' && new Date(latest.expires_at).getTime() > Date.now() };
   } else if (genericQuote.data) {
     const q = genericQuote.data; response.quote = { quoteId:q.id,side:q.side,amount:String(q.total),currency:q.currency,unitRate:String(q.unit_rate),fees:String(q.fees),total:String(q.total),assetSymbol:q.asset_symbol,quantity:String(q.quantity),terms:q.terms,expiresAt:q.expires_at,status:q.status,canRespond:q.status==='ISSUED'&&order.data.status==='AWAITING_CUSTOMER_ACCEPTANCE'&&isBuyQuoteRespondable(q.status,q.expires_at) };
   } else if (order.data.quote_id && order.data.quote_amount && order.data.quote_currency) {
@@ -139,7 +145,7 @@ app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '1
     const bank = await client.from('order_bank_snapshots').select('bank_name,account_name,account_number,amount_expected,currency,attached_at').eq('order_id', order.data.id).maybeSingle();
     if (bank.data && order.data.quote_accepted_at && ['QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) response.bankInstructions = bank.data;
   }
-  if (order.data.side === 'BUY' && order.data.quote_accepted_at && ['QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) {
+  if (order.data.side === 'BUY' && (order.data.quote_accepted_at || order.data.status === 'PRICE_AGREED') && ['PRICE_AGREED','QUOTE_ACCEPTED','AWAITING_PAYMENT_DETAILS','AWAITING_CUSTOMER_PAYMENT','RECEIPT_SUBMITTED','PAYMENT_UNDER_REVIEW','PAYMENT_CONFIRMED'].includes(order.data.status)) {
     const bank = await client.from('order_bank_snapshots').select('bank_name,account_name,account_number,amount_expected,currency,attached_at').eq('order_id', order.data.id).maybeSingle();
     if (bank.data) response.bankInstructions = bank.data;
   }
@@ -155,6 +161,24 @@ app.post('/api/v1/orders/transfer-reference', async (request, reply) => {
   if (saved.error || !saved.data) return reply.code(409).send({ ok: false, error: 'Reference could not be submitted.' });
   await client.from('order_status_history').insert({ order_id: order.data.id, old_status: order.data.status, new_status: 'TRANSFER_REPORTED', actor_type: 'customer', customer_visible: true, customer_message: 'Transaction reference submitted; receipt of the asset is not yet confirmed.' });
   return { ok: true, data: { received: true, status: 'TRANSFER_REPORTED' } };
+});
+
+app.post('/api/v1/orders/buy-offer/counter', { config: { rateLimit: { max: 8, timeWindow: '15 minutes' } } }, async (request, reply) => {
+  const body = request.body as { orderId?: unknown; whatsapp?: unknown; unitRate?: unknown };
+  if (typeof body.orderId !== 'string' || typeof body.whatsapp !== 'string' || typeof body.unitRate !== 'string' || !/^\d+(?:\.\d{1,12})?$/.test(body.unitRate)) return reply.code(400).send({ ok: false, error: 'Enter a valid proposed price.' });
+  let phone: string; try { phone = normalizePhone(body.whatsapp); } catch { return noMatch(reply); }
+  const result = await requireDb().rpc('customer_counter_buy_offer', { p_order_ref: body.orderId, p_phone_hash: phoneDigest(phone), p_unit_rate: body.unitRate });
+  if (result.error) return reply.code(409).send({ ok: false, error: 'This offer is no longer available for a counteroffer.' });
+  return { ok: true, data: result.data };
+});
+
+app.post('/api/v1/orders/buy-offer/accept', { config: { rateLimit: { max: 8, timeWindow: '15 minutes' } } }, async (request, reply) => {
+  const body = request.body as { orderId?: unknown; whatsapp?: unknown };
+  if (typeof body.orderId !== 'string' || typeof body.whatsapp !== 'string') return noMatch(reply);
+  let phone: string; try { phone = normalizePhone(body.whatsapp); } catch { return noMatch(reply); }
+  const result = await requireDb().rpc('accept_buy_offer', { p_order_ref: body.orderId, p_actor_type: 'customer', p_phone_hash: phoneDigest(phone), p_actor: null });
+  if (result.error) return reply.code(409).send({ ok: false, error: 'This offer is expired, replaced, or unavailable.' });
+  return { ok: true, data: result.data };
 });
 
 async function adminClient(request: FastifyRequest): Promise<{ client: SupabaseClient; actor: string; role: string } | null> {
@@ -261,7 +285,9 @@ app.post('/api/v1/admin/orders/:orderId/chat', async (request, reply) => {
   if(quotes.error)return reply.code(503).send({ok:false,error:'Conversation is temporarily unavailable.'});
   const quoteMap=new Map((quotes.data??[]).map(q=>[q.id,{quoteId:q.id,side:q.side,version:q.version,assetSymbol:q.asset_symbol,quantity:String(q.quantity),unitRate:String(q.unit_rate),currency:q.currency,fees:String(q.fees),total:String(q.total),expiresAt:q.expires_at,terms:q.terms,status:q.status}]));
   const hydrated=(messages.data??[]).map(m=>({...m,senderRole:m.sender_role.toUpperCase(),type:m.message_type==='quote'?'QUOTE':m.message_type.toUpperCase(),quote:m.quote_id?quoteMap.get(m.quote_id)??null:null}));
-  return {ok:true,data:{messages:hydrated,quotes:quotes.data??[],internalNotes:notes.data??[],unreadCount:unread.data?.length??0}};
+  const buyOffers = await c.from('buy_offer_versions').select('id,version,asset_symbol,quantity,unit_rate,total_amount,currency,sender_type,status,accepted_at,expires_at,created_at').eq('order_id', order.data.id).order('version',{ascending:false}).limit(100);
+  if (buyOffers.error) return reply.code(503).send({ok:false,error:'Conversation is temporarily unavailable.'});
+  return {ok:true,data:{messages:hydrated,quotes:quotes.data??[],offers:buyOffers.data??[],internalNotes:notes.data??[],unreadCount:unread.data?.length??0}};
 });
 app.post('/api/v1/admin/orders/:orderId/network', async(request,reply)=>{
   const auth=await adminClient(request);if(!auth)return reply.code(401).send({ok:false,error:'Administrator authentication required.'});

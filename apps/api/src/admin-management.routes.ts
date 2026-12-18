@@ -150,7 +150,14 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
     const ip=z.object({orderId:z.string().regex(/^MH-\d{4}-[A-Z2-9]{8}$/)}).safeParse(request.params); const p=quoteInput.safeParse(request.body);
     if(!ip.success||!p.success)return invalid(reply);
     if(!isQuoteExpiryValid(p.data.expiresAt))return invalid(reply,'Quote expiry must be in the future and within 30 days.');
-    const r=await a.client.rpc('admin_issue_buy_quote',{p_order_ref:ip.data.orderId,p_unit_rate:p.data.unitRate,p_currency:p.data.currency,p_terms:p.data.terms,p_expires_at:p.data.expiresAt,p_internal_notes:p.data.internalNotes??null,p_actor:a.actor});
+    const r=await a.client.rpc('admin_send_buy_offer',{p_order_ref:ip.data.orderId,p_unit_rate:p.data.unitRate,p_currency:p.data.currency,p_expires_at:p.data.expiresAt,p_actor:a.actor});
+    if(failed(reply,r.error,409))return;
+    return {ok:true,data:r.data};
+  });
+  app.post('/api/v1/admin/orders/:orderId/buy-offer/accept', async (request,reply)=>{
+    const a=await privileged(request,reply,authenticate,true); if(!a)return;
+    const ip=z.object({orderId:z.string().regex(/^MH-\d{4}-[A-Z2-9]{8}$/)}).safeParse(request.params); if(!ip.success)return invalid(reply);
+    const r=await a.client.rpc('accept_buy_offer',{p_order_ref:ip.data.orderId,p_actor_type:'admin',p_phone_hash:null,p_actor:a.actor});
     if(failed(reply,r.error,409))return;
     return {ok:true,data:r.data};
   });
