@@ -7,6 +7,7 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 import { canTransition, isBuyQuoteRespondable, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
 import { registerAdminManagementRoutes } from './admin-management.routes.js';
 import { registerAdminAssetWorkflowRoutes } from './admin-asset-workflow.routes.js';
+import { buildNewOrderRecord } from './order-record.js';
 
 async function main() {
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.body.whatsapp', 'req.body.phone', 'res.headers.set-cookie'] }, bodyLimit: 64 * 1024 });
@@ -103,69 +104,37 @@ async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fas
   const phone = normalizePhone(parsed.data.whatsapp);
   const phoneHash = phoneDigest(phone);
   const phoneEncrypted = encryptPhone(phone);
-  const requestedNetworkCode = side === 'SELL' ? parsed.data.network?.trim().toUpperCase() : undefined;
-  const existing = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+  const existing = await client.from('orders').select('id,order_id,side,asset_symbol,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
   if (existing.error) return reply.code(503).send({ ok: false, error: 'The order could not be verified. Please try again shortly.' });
   if (existing.data) {
-    const storedSnapshot = existing.data.initial_rate_snapshot as { networkCode?: string } | null;
-    const storedNetworkCode = storedSnapshot?.networkCode ?? existing.data.network_code;
-    if (existing.data.whatsapp_hash !== phoneHash || existing.data.side !== side || existing.data.asset_symbol !== parsed.data.assetSymbol || String(existing.data.quantity) !== parsed.data.quantity || (requestedNetworkCode && storedNetworkCode !== requestedNetworkCode)) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
-    return { ok: true, data: { orderId: existing.data.order_id, side: existing.data.side, assetSymbol: existing.data.asset_symbol, network: existing.data.network_code, quantity: existing.data.quantity, status: existing.data.status, createdAt: existing.data.created_at, rateSnapshot: existing.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
+    if (existing.data.whatsapp_hash !== phoneHash || existing.data.side !== side || existing.data.asset_symbol !== parsed.data.assetSymbol || String(existing.data.quantity) !== parsed.data.quantity) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
+    return { ok: true, data: { orderId: existing.data.order_id, side: existing.data.side, assetSymbol: existing.data.asset_symbol, quantity: existing.data.quantity, status: existing.data.status, createdAt: existing.data.created_at, rateSnapshot: existing.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
   }
   const asset = await client.from('assets').select('id,symbol,enabled,public_visible,ask_before_sending,publication_status').eq('symbol', parsed.data.assetSymbol).eq('enabled', true).eq('public_visible', true).in('publication_status', ['PUBLISHED','ASK_BEFORE_SENDING']).is('archived_at', null).maybeSingle();
   if (asset.error || !asset.data) return reply.code(400).send({ ok: false, error: 'That asset is unavailable for new requests.' });
-  let selectedNetwork: { id: string; code: string } | null = null;
-  if (requestedNetworkCode) {
-    const network = await client.from('networks').select('id,code').eq('code', requestedNetworkCode).eq('enabled', true).maybeSingle();
-    if (network.error) return reply.code(503).send({ ok: false, error: 'The selected network could not be verified.' });
-    if (!network.data) return reply.code(400).send({ ok: false, error: 'That network is unavailable for this request.' });
-    const pair = await client.from('asset_networks').select('network_id').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('enabled', true).maybeSingle();
-    if (pair.error) return reply.code(503).send({ ok: false, error: 'The selected asset/network pair could not be verified.' });
-    if (!pair.data) return reply.code(400).send({ ok: false, error: 'That network is not enabled for this asset.' });
-    selectedNetwork = network.data;
-  }
-  let rateSnapshot: Record<string, string> | null = null;
-  if (side === 'SELL' && !asset.data.ask_before_sending) {
-    let rateQuery = client.from('sell_rates').select('unit_rate,currency,network_id,effective_at,networks!inner(code,enabled)').eq('asset_id', asset.data.id).eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).eq('networks.enabled', true).order('effective_at', { ascending: false }).order('updated_at', { ascending: false }).limit(50);
-    if (selectedNetwork) rateQuery = rateQuery.eq('network_id', selectedNetwork.id);
-    const [rates, supportedPairs] = await Promise.all([
-      rateQuery,
-      client.from('asset_networks').select('network_id').eq('asset_id', asset.data.id).eq('enabled', true)
-    ]);
-    if (rates.error || supportedPairs.error) return reply.code(503).send({ ok: false, error: 'The latest SELL price could not be verified.' });
-    const enabledNetworkIds = new Set((supportedPairs.data ?? []).map(pair => pair.network_id));
-    const pairs = (rates.data ?? []).filter(rate => enabledNetworkIds.has(rate.network_id));
-    const latestByPair = new Map<string, (typeof pairs)[number]>();
-    for (const rate of pairs) {
-      const key = rate.network_id;
-      if (!latestByPair.has(key)) latestByPair.set(key, rate);
-    }
-    const latestRates = [...latestByPair.values()];
-    const newest = selectedNetwork ? latestRates.find(rate => rate.network_id === selectedNetwork?.id) : latestRates.length === 1 ? latestRates[0] : undefined;
-    if (requestedNetworkCode && !newest) return reply.code(400).send({ ok: false, error: 'The selected network no longer has a published SELL price.' });
-    if (newest) {
-      const relation = newest.networks as { code?: string } | { code?: string }[] | null;
-      const networkCode = selectedNetwork?.code ?? (Array.isArray(relation) ? relation[0]?.code : relation?.code);
-      if (networkCode) {
-        selectedNetwork ??= { id: newest.network_id, code: networkCode };
-        rateSnapshot = { unitRate: String(newest.unit_rate), currency: newest.currency, networkId: newest.network_id, networkCode };
-      }
-    }
-  }
   const orderId = generateOrderId();
-  const inserted = await client.from('orders').insert({ order_id: orderId, side, asset_id: asset.data.id, asset_symbol: asset.data.symbol, network_id: selectedNetwork?.id ?? null, network_code: selectedNetwork?.code ?? null, quantity: parsed.data.quantity, whatsapp_encrypted: phoneEncrypted, whatsapp_hash: phoneHash, destination_address: side === 'BUY' ? parsed.data.destinationAddress ?? null : null, destination_memo: side === 'BUY' ? parsed.data.destinationMemo ?? null : null, idempotency_key: parsed.data.idempotencyKey, status: side === 'BUY' ? 'AWAITING_QUOTE' : 'SUBMITTED', initial_rate_snapshot: rateSnapshot }).select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').single();
+  const inserted = await client.from('orders').insert(buildNewOrderRecord({
+    orderId,
+    side,
+    assetId: asset.data.id,
+    assetSymbol: asset.data.symbol,
+    quantity: parsed.data.quantity,
+    whatsappEncrypted: phoneEncrypted,
+    whatsappHash: phoneHash,
+    destinationAddress: parsed.data.destinationAddress ?? null,
+    destinationMemo: parsed.data.destinationMemo ?? null,
+    idempotencyKey: parsed.data.idempotencyKey
+  })).select('id,order_id,side,asset_symbol,quantity,status,created_at').single();
   if (inserted.error) {
     // A concurrent request with the same idempotency key may win the insert race.
-    const raced = await client.from('orders').select('order_id,side,asset_symbol,network_code,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+    const raced = await client.from('orders').select('order_id,side,asset_symbol,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
     if (raced.data) {
-      const storedSnapshot = raced.data.initial_rate_snapshot as { networkCode?: string } | null;
-      const storedNetworkCode = storedSnapshot?.networkCode ?? raced.data.network_code;
-      if (raced.data.whatsapp_hash !== phoneHash || raced.data.side !== side || raced.data.asset_symbol !== parsed.data.assetSymbol || String(raced.data.quantity) !== parsed.data.quantity || (requestedNetworkCode && storedNetworkCode !== requestedNetworkCode)) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
-      return { ok: true, data: { orderId: raced.data.order_id, side: raced.data.side, assetSymbol: raced.data.asset_symbol, network: raced.data.network_code, quantity: raced.data.quantity, status: raced.data.status, createdAt: raced.data.created_at, rateSnapshot: raced.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
+      if (raced.data.whatsapp_hash !== phoneHash || raced.data.side !== side || raced.data.asset_symbol !== parsed.data.assetSymbol || String(raced.data.quantity) !== parsed.data.quantity) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
+      return { ok: true, data: { orderId: raced.data.order_id, side: raced.data.side, assetSymbol: raced.data.asset_symbol, quantity: raced.data.quantity, status: raced.data.status, createdAt: raced.data.created_at, rateSnapshot: raced.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
     }
     return reply.code(503).send({ ok: false, error: 'The order could not be saved. Please try again shortly.' });
   }
-  return reply.code(201).send({ ok: true, data: { orderId: inserted.data.order_id, side: inserted.data.side, assetSymbol: inserted.data.asset_symbol, network: inserted.data.network_code, quantity: inserted.data.quantity, status: inserted.data.status, createdAt: inserted.data.created_at, rateSnapshot, walletInstructions: null, bankInstructions: null } });
+  return reply.code(201).send({ ok: true, data: { orderId: inserted.data.order_id, side: inserted.data.side, assetSymbol: inserted.data.asset_symbol, quantity: inserted.data.quantity, status: inserted.data.status, createdAt: inserted.data.created_at, rateSnapshot: null, walletInstructions: null, bankInstructions: null } });
 }
 app.post('/api/v1/orders/sell', async (request, reply) => createOrder('SELL', request.body, reply));
 app.post('/api/v1/orders/buy', async (request, reply) => createOrder('BUY', request.body, reply));
@@ -174,10 +143,10 @@ app.post('/api/v1/orders/track', { config: { rateLimit: { max: 8, timeWindow: '1
   const parsed = trackRequestSchema.safeParse(request.body);
   if (!parsed.success) return noMatch(reply);
   const client = requireDb(); const phone = normalizePhone(parsed.data.whatsapp);
-  const order = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,initial_rate_snapshot,quote_id,quote_amount,quote_currency,quote_expires_at,quote_terms,quote_accepted_at').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
+  const order = await client.from('orders').select('id,order_id,side,asset_symbol,quantity,status,created_at,initial_rate_snapshot,quote_id,quote_amount,quote_currency,quote_expires_at,quote_terms,quote_accepted_at').eq('order_id', parsed.data.orderId).eq('whatsapp_hash', phoneDigest(phone)).maybeSingle();
   if (order.error || !order.data) return noMatch(reply);
   const timeline = await client.from('order_status_history').select('new_status,created_at,customer_message').eq('order_id', order.data.id).eq('customer_visible', true).order('created_at');
-  const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, network: order.data.network_code, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null, offers: [] };
+  const response: Record<string, unknown> = { orderId: order.data.order_id, side: order.data.side, assetSymbol: order.data.asset_symbol, quantity: order.data.quantity, status: order.data.status, createdAt: order.data.created_at, timeline: (timeline.data ?? []).map((item) => ({ status: item.new_status, at: item.created_at, message: item.customer_message ?? 'Status updated.' })), walletInstructions: null, bankInstructions: null, quote: null, offers: [] };
   const genericQuote = await client.from('order_quotes').select('id,side,version,asset_symbol,quantity,unit_rate,currency,fees,total,terms,expires_at,status').eq('order_id', order.data.id).order('version', {ascending:false}).limit(1).maybeSingle();
   if (order.data.side === 'SELL') {
     if (genericQuote.data) { const q=genericQuote.data; response.quote={quoteId:q.id,side:q.side,amount:String(q.total),currency:q.currency,unitRate:String(q.unit_rate),fees:String(q.fees),total:String(q.total),assetSymbol:q.asset_symbol,quantity:String(q.quantity),terms:q.terms,expiresAt:q.expires_at,status:q.status,canRespond:q.status==='ISSUED'&&order.data.status==='AWAITING_CUSTOMER_ACCEPTANCE'&&isBuyQuoteRespondable(q.status,q.expires_at)}; }
@@ -254,7 +223,7 @@ app.get('/api/v1/admin/orders', async (request, reply) => {
   const auth = await adminClient(request); if (!auth) return reply.code(401).send({ ok: false, error: 'Administrator authentication required.' });
   const query = request.query as { side?: string; status?: string; search?: string; limit?: string; offset?: string };
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 30)); const offset = Math.max(0, Number(query.offset) || 0);
-  let builder = auth.client.from('orders').select('id,order_id,side,asset_id,asset_symbol,network_id,network_code,quantity,status,created_at,updated_at,whatsapp_encrypted,initial_rate_snapshot', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  let builder = auth.client.from('orders').select('id,order_id,side,asset_id,asset_symbol,quantity,status,created_at,updated_at,whatsapp_encrypted,initial_rate_snapshot', { count: 'exact' }).order('created_at', { ascending: false }).range(offset, offset + limit - 1);
   if (query.side === 'BUY' || query.side === 'SELL') builder = builder.eq('side', query.side);
   if (query.status) builder = builder.eq('status', query.status);
   if (query.search && /^MH-\d{4}-[A-Z2-9]{8}$/.test(query.search)) builder = builder.eq('order_id', query.search);
@@ -342,17 +311,11 @@ app.post('/api/v1/admin/orders/:orderId/chat', async (request, reply) => {
   if (buyOffers.error) return reply.code(503).send({ok:false,error:'Conversation is temporarily unavailable.'});
   return {ok:true,data:{messages:hydrated,quotes:quotes.data??[],offers:buyOffers.data??[],internalNotes:notes.data??[],unreadCount:unread.data?.length??0}};
 });
-app.post('/api/v1/admin/orders/:orderId/network', async(request,reply)=>{
-  const auth=await adminClient(request);if(!auth)return reply.code(401).send({ok:false,error:'Administrator authentication required.'});
-  const b=request.body as {networkCode?:unknown};if(typeof b.networkCode!=='string')return reply.code(400).send({ok:false,error:'Invalid network.'});
-  const r=await auth.client.rpc('admin_confirm_order_network',{p_order_ref:(request.params as {orderId:string}).orderId,p_network_code:b.networkCode,p_actor:auth.actor});
-  if(r.error)return reply.code(409).send({ok:false,error:'Network confirmation is unavailable in the current order state.'});return {ok:true,data:r.data};
-});
 app.post('/api/v1/admin/orders/:orderId/bank-instructions',async(request,reply)=>{
   const auth=await adminClient(request);if(!auth)return reply.code(401).send({ok:false,error:'Administrator authentication required.'});
   const b=request.body as {bankAccountId?:unknown};if(typeof b.bankAccountId!=='string')return reply.code(400).send({ok:false,error:'Invalid bank account.'});
   const r=await auth.client.rpc('admin_attach_buy_bank_instructions',{p_order_ref:(request.params as {orderId:string}).orderId,p_bank_id:b.bankAccountId,p_actor:auth.actor});
-  if(r.error)return reply.code(409).send({ok:false,error:'Bank instructions require an accepted live BUY quote and confirmed supported network.'});return {ok:true,data:r.data};
+  if(r.error)return reply.code(409).send({ok:false,error:'Bank instructions require an accepted BUY price and an active matching bank account.'});return {ok:true,data:r.data};
 });
 app.post('/api/v1/admin/orders/:orderId/quote-v2',async(request,reply)=>{
   const auth=await adminClient(request);if(!auth)return reply.code(401).send({ok:false,error:'Administrator authentication required.'});

@@ -44,7 +44,7 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
       c.from('networks').select('id,code,display_name,enabled').order('display_name'),
       c.from('asset_networks').select('asset_id,network_id,enabled,warning'),
       c.from('sell_rates').select('id,asset_id,network_id,unit_rate,currency,published,ask_before_sending,effective_at,created_at,updated_at,assets(symbol),networks(code)').order('created_at',{ascending:false}).limit(200),
-      c.from('wallets').select('id,asset_id,network_id,address,memo_requirement,network_instructions,active,archived_at,assets(symbol),networks(code)').order('created_at',{ascending:false}),
+      c.from('wallets').select('id,asset_id,network_id,address,memo_requirement,network_instructions,active,archived_at,assets(symbol),networks(code,enabled)').order('created_at',{ascending:false}),
       c.from('bank_accounts').select('id,bank_name,account_name,account_number,currency,active').order('created_at',{ascending:false}),
       c.from('sell_rate_history').select('id,asset_id,network_id,event,previous_unit_rate,unit_rate,previous_currency,currency,previous_status,publication_status,changed_by,changed_at,networks(code)').order('changed_at',{ascending:false}).limit(300)
     ]);

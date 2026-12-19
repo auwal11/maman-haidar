@@ -9,7 +9,7 @@ import styles from './admin-orders.module.css';
 import AdminManagement from '../../components/admin-management';
 import AdminOrderChat from '../../components/admin-order-chat';
 
-type Order = { order_id: string; side: string; asset_symbol: string; network_code: string | null; quantity: string; status: string; created_at: string; updated_at?: string; unreadCount?: number; whatsappUrl?: string | null; estimatedValue?: { amount: string; currency: string } | null };
+type Order = { order_id: string; side: string; asset_symbol: string; quantity: string; status: string; created_at: string; updated_at?: string; unreadCount?: number; whatsappUrl?: string | null; estimatedValue?: { amount: string; currency: string } | null };
 type AdminData = {
   stats: { totalOrders: number; newOrders: number; pendingBuy: number; pendingSell: number; completed: number; unreadCount?: number };
   orders: Order[];
@@ -136,7 +136,6 @@ export default function AdminPage() {
               <div className={styles.orderHeadline}><strong>{order.quantity} {order.asset_symbol}</strong><span>{sideLabel(order.side)} · Customer order</span></div>
               <div className={styles.orderFacts}>
                 <div className={styles.orderFact}><span>Estimated value</span><strong>{order.estimatedValue ? `${order.estimatedValue.currency} ${Number(order.estimatedValue.amount).toLocaleString('en-NG', { maximumFractionDigits: 2 })}` : 'Private quote'}</strong></div>
-                <div className={styles.orderFact}><span>Network</span><strong>{order.network_code}</strong></div>
                 <div className={styles.orderFact}><span>Created</span><strong>{new Date(order.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos' })}</strong></div>
               </div>
               <div className={styles.orderActions}>
