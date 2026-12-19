@@ -144,7 +144,7 @@ export default function MarketExperience() {
         </div>
         <p className={styles.kicker}>MAMAN HAIDAR · SELL MARKET</p>
         <h1>Published Rates</h1>
-        <p className={styles.heroCopy}>Rates are subject to change. Confirm current terms and the exact network before sending any asset.</p>
+        <p className={styles.heroCopy}>Rates are subject to change. Wait for administrator-approved, order-specific instructions before sending any asset.</p>
       </div>
     </section>
 
@@ -196,10 +196,10 @@ export default function MarketExperience() {
               {assetRates.length > 0 ? <>
                 <p className={styles.detailsTitle}>Published selling rates</p>
                 {assetRates.map((rate, index) => <div className={styles.rateRow} key={`${Array.isArray(rate.networks) ? rate.networks.map(n => n.code).join('-') : rate.networks?.code ?? 'network'}-${rate.currency}-${index}`}>
-                  <span className={styles.rateNetwork}>{networkNames(rate.networks).join(', ') || 'Network confirmed per order'}</span>
+                  <span className={styles.rateNetwork}>{networkNames(rate.networks).join(', ') || 'Order-specific instructions'}</span>
                   <strong className={styles.rateAmount}>{rate.currency.trim()} {rate.unit_rate} / unit</strong>
                 </div>)}
-              </> : <p className={styles.detailsNote}>{askBeforeSending ? 'Ask MAMAN HAIDAR to confirm availability, the network and the terms for your order before sending.' : ratesState === 'unavailable' ? 'Published rate information is currently unavailable. Confirm the rate and network before sending.' : 'No SELL rate is currently published for this asset. Ask for current terms before sending.'}</p>}
+              </> : <p className={styles.detailsNote}>{askBeforeSending ? 'Ask MAMAN HAIDAR to confirm availability and terms for your order before sending.' : ratesState === 'unavailable' ? 'Published rate information is currently unavailable. Ask MAMAN HAIDAR for a current quote before sending.' : 'No SELL rate is currently published for this asset. Ask for current terms before sending.'}</p>}
               {askBeforeSending ? <div className={styles.askNotice}>Ask Before Sending — confirm availability and instructions before sending.</div> : <Link href={`/sell?asset=${encodeURIComponent(asset.symbol)}`} className={`${styles.sellLink} ${styles.sellLinkDetails}`}>Sell {asset.symbol} <ArrowRight size={17}/></Link>}
             </div>}
           </article>;

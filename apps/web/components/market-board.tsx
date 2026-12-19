@@ -63,7 +63,7 @@ export function MarketRates({ sectionId = 'rates', pageTitle = false }: { sectio
         <span className="asset-cell"><b>{rate.assets?.symbol ?? '—'}</b><small>{rate.assets?.display_name ?? 'Digital asset'}</small></span>
         <Link href="/sell" className="rate-action" aria-label={`Start a SELL request for ${rate.assets?.symbol ?? 'this asset'}`}><ArrowUpRight size={20}/></Link>
         <strong className="rate-value">{rate.currency} {rate.unit_rate}<small> / unit</small></strong>
-        <span className="rate-meta"><span className="network-cell">Network: {rate.networks?.code ?? rate.networks?.display_name ?? 'Confirm per order'}</span><span className="updated-cell">Updated {new Date(rate.updated_at).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}</span></span>
+        <span className="rate-meta"><span className="network-cell">Network: {rate.networks?.code ?? rate.networks?.display_name ?? 'Order-specific instructions'}</span><span className="updated-cell">Updated {new Date(rate.updated_at).toLocaleDateString('en-NG', { day: '2-digit', month: 'short', year: 'numeric' })}</span></span>
       </article>)}
     </div> : <div className="rates-empty">
       <span className="rate-empty-mark" aria-hidden="true">—</span>
@@ -94,7 +94,7 @@ export function SupportedAssets({ sectionId = 'assets' }: { sectionId?: string }
   return <section id={sectionId} className="assets-section section-pad">
     <div className="section-heading">
       <div><div className="eyebrow"><span className="eyebrow-line"/> SUPPORTED ASSETS</div><h2>A focused set.<br/><em>Handled with care.</em></h2></div>
-      <p>Availability depends on asset, network and order review. Confirm the exact network and wait for approved order instructions before transferring.</p>
+      <p>Availability depends on the asset and order review. Wait for administrator-approved, order-specific instructions before transferring.</p>
     </div>
     {state === 'ready' && assets.length > 0 ? <div className="asset-grid">
       {assets.map((asset, index) => {
@@ -107,7 +107,7 @@ export function SupportedAssets({ sectionId = 'assets' }: { sectionId?: string }
           {networks.length > 0 && <div className="asset-network-list" aria-label="Supported networks">{networks.map((network, networkIndex) => <span className="asset-network" key={`${network}-${networkIndex}`}>{network}</span>)}</div>}
         </article>;
       })}
-    </div> : <div className="assets-empty">{state === 'loading' ? 'Loading the currently configured assets.' : state === 'unavailable' ? 'Asset information is temporarily unavailable. Confirm asset and network support with us before sending.' : 'No public assets are currently configured.'}</div>}
+    </div> : <div className="assets-empty">{state === 'loading' ? 'Loading the currently configured assets.' : state === 'unavailable' ? 'Asset information is temporarily unavailable. Ask us to confirm asset availability before sending.' : 'No public assets are currently configured.'}</div>}
     <p className="assets-disclaimer">Only currently enabled, publicly visible assets are listed. No receiving address or private BUY rate is published here.</p>
   </section>;
 }

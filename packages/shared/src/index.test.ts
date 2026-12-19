@@ -12,15 +12,15 @@ test('BUY payment must be verified before crypto processing', () => {
   assert.equal(canTransition('BUY','PAYMENT_UNDER_REVIEW','CRYPTO_TRANSFER_PROCESSING'), false);
 });
 test('order validation requires an idempotency key and rejects malformed quantities', () => {
-  const valid = {assetSymbol:'USDT',network:'TRC20',quantity:'12.50',whatsapp:'+2348012345678',idempotencyKey:'1a2b3c4d-1111-4111-8111-111111111111'};
+	const valid = {assetSymbol:'USDT',quantity:'12.50',whatsapp:'+2348012345678',idempotencyKey:'1a2b3c4d-1111-4111-8111-111111111111'};
   assert.equal(orderRequestSchema.safeParse(valid).success,true);
   assert.equal(orderRequestSchema.safeParse({...valid,quantity:'1e9'}).success,false);
   assert.equal(orderRequestSchema.safeParse({...valid,idempotencyKey:undefined}).success,false);
 });
 test('new BUY and SELL order payloads may omit network and destination details', () => {
-  const networkFree = {assetSymbol:'USDT',quantity:'12.50',whatsapp:'+2348012345678',idempotencyKey:'1a2b3c4d-1111-4111-8111-111111111111'};
-  assert.equal(orderRequestSchema.safeParse(networkFree).success,true);
-  assert.equal(orderRequestSchema.safeParse({...networkFree,network:'TRC20'}).success,true);
+	const networkFree = {assetSymbol:'USDT',quantity:'12.50',whatsapp:'+2348012345678',idempotencyKey:'1a2b3c4d-1111-4111-8111-111111111111'};
+	assert.equal(orderRequestSchema.safeParse(networkFree).success,true);
+	assert.equal(orderRequestSchema.safeParse({...networkFree,network:'TRC20'}).success,false);
 });
 test('BUY quote expiry must be future-dated and cannot exceed the issue window', () => {
   const now = Date.parse('2026-12-17T08:00:00.000Z');
