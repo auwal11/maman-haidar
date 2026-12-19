@@ -53,7 +53,7 @@
 .filterRow { display:flex; gap:7px; overflow-x:auto; padding-bottom:2px; scrollbar-width:none; }
 .filterButton,.filterActive { min-height:36px; border-radius:999px; padding:0 13px; border:1px solid #355247; background:#132a23; color:#a8beb4; font-size:12px; white-space:nowrap; }
 .filterActive { border-color:#43d287; background:#2fbd73; color:#062416; font-weight:800; }
-.assetListHeading { display:flex; justify-content:space-between; align-items:end; margin-bottom:12px; border-bottom:1px solid #2a443a; padding-bottom:12px; }
+.assetListHeading { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:12px; border-bottom:1px solid #2a443a; padding-bottom:12px; }
 .assetListHeading h3 { margin:4px 0 0; color:#fff; font-size:22px; }
 .assetListHeading > span { color:#9db5aa; font-size:13px; }
 .assetCards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
@@ -78,3 +78,19 @@
 .rateButton:hover { background:#baf0d1; }
 #published-sell-rates { scroll-margin-top: 24px; }
 @media(max-width:700px){.assetActions{grid-template-columns:1fr 1fr}.rateButton{grid-column:1 / -1; order:-1}}
+.metrics { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.hiddenBadge { display:inline-flex; padding:5px 8px; border-radius:999px; background:#472b24; color:#f1a48b; font-size:11px; font-weight:800; }
+.publishButton { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:42px; border:1px solid #3fbb78; border-radius:9px; background:#d8f4e2; color:#07552f; font-weight:800; }
+.formErrorText { margin:0; color:#a52e25; font-size:13px; font-weight:650; }
+.logoPreview { display:flex; align-items:center; gap:10px; padding:8px 11px; border:1px solid #dbe6df; border-radius:11px; background:#fff; color:#617168; font-size:12px; }
+.logoPreview img { width:48px; height:48px; flex:0 0 48px; object-fit:contain; border:1px solid #dbe6df; border-radius:50%; background:#fff; }
+.assetMark img { width:100%; height:100%; object-fit:contain; border-radius:50%; }
+.previewRate { display:block; margin-top:8px; color:#0f3d2e; font-size:16px; font-weight:850; }
+.priceHistory { display:grid; gap:8px; margin-top:8px; }
+.historyRow { display:grid; grid-template-columns:1fr auto; gap:4px 10px; padding:11px 12px; border:1px solid #dce6df; border-radius:10px; background:#fff; }
+.historyRow strong { color:#143e30; font-size:13px; }
+.historyRow span { color:#6b786f; font-size:11px; text-align:right; }
+.historyRow small { grid-column:1/-1; color:#617168; font-size:11px; }
+.assetManager .filterActive { background:#cdebd8; color:#0f3d2e; border-color:#66ad82; }
+@media(max-width:900px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.historyRow{grid-template-columns:1fr}.historyRow span{text-align:left}.historyRow small{grid-column:auto}}

@@ -6,6 +6,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import { canTransition, isBuyQuoteRespondable, orderRequestSchema, trackRequestSchema, transactionReferenceSchema } from '@maman/shared';
 import { registerAdminManagementRoutes } from './admin-management.routes.js';
+import { registerAdminAssetWorkflowRoutes } from './admin-asset-workflow.routes.js';
 
 async function main() {
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization', 'req.body.whatsapp', 'req.body.phone', 'res.headers.set-cookie'] }, bodyLimit: 64 * 1024 });
@@ -72,20 +73,27 @@ function dbFailure(result: { error: { message: string } | null }): never | void 
 app.get('/health', async () => ({ ok: true, service: 'maman-haidar-api', databaseConfigured: Boolean(db && lookupKey && encryptionKey) }));
 app.get('/api/v1/public/settings', async () => ({ ok: true, data: { businessName: 'MAMAN HAIDAR', whatsappConfigured: Boolean(process.env.WHATSAPP_BUSINESS_NUMBER), sellRatesAvailable: Boolean(db) } }));
 app.get('/api/v1/public/assets', async (_request, reply) => {
+  reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate').header('Pragma', 'no-cache').header('Expires', '0');
   const client = requireDb();
-  const result = await client.from('assets').select('id,symbol,display_name,category,description,icon_path,ask_before_sending,precision,asset_networks(enabled,networks(code,display_name,enabled))').eq('enabled', true).eq('public_visible', true).is('archived_at', null).order('display_order');
+  const result = await client.from('assets').select('id,symbol,display_name,category,description,icon_path,ask_before_sending,precision,asset_networks(enabled,networks(code,display_name,enabled))').eq('enabled', true).eq('public_visible', true).in('publication_status', ['PUBLISHED','ASK_BEFORE_SENDING']).is('archived_at', null).order('display_order');
   if (result.error) return reply.code(503).send({ ok: false, error: 'Asset information is temporarily unavailable.' });
   return { ok: true, data: result.data ?? [] };
 });
 app.get('/api/v1/public/sell-rates', async (_request, reply) => {
+  reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate').header('Pragma', 'no-cache').header('Expires', '0');
   const client = requireDb();
   const [result, supportedPairs] = await Promise.all([
-    client.from('sell_rates').select('asset_id,network_id,unit_rate,currency,effective_at,updated_at,assets!inner(symbol,display_name,enabled,public_visible,archived_at),networks!inner(code,display_name,enabled)').eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).eq('assets.enabled', true).eq('assets.public_visible', true).is('assets.archived_at', null).eq('networks.enabled', true).order('effective_at', { ascending: false }),
+    client.from('sell_rates').select('asset_id,network_id,unit_rate,currency,effective_at,updated_at,assets!inner(symbol,display_name,icon_path,enabled,public_visible,ask_before_sending,publication_status,archived_at),networks!inner(code,display_name,enabled)').eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).eq('assets.enabled', true).eq('assets.public_visible', true).eq('assets.ask_before_sending', false).eq('assets.publication_status', 'PUBLISHED').is('assets.archived_at', null).eq('networks.enabled', true).order('effective_at', { ascending: false }).order('updated_at', { ascending: false }),
     client.from('asset_networks').select('asset_id,network_id').eq('enabled', true)
   ]);
   if (result.error || supportedPairs.error) return reply.code(503).send({ ok: false, error: 'Rates are temporarily unavailable.' });
   const supported = new Set((supportedPairs.data ?? []).map(pair => `${pair.asset_id}:${pair.network_id}`));
-  return { ok: true, data: (result.data ?? []).filter(rate => supported.has(`${rate.asset_id}:${rate.network_id}`)) };
+  const latestByPair = new Map<string, NonNullable<typeof result.data>[number]>();
+  for (const rate of result.data ?? []) {
+    const key = `${rate.asset_id}:${rate.network_id}`;
+    if (supported.has(key) && !latestByPair.has(key)) latestByPair.set(key, rate);
+  }
+  return { ok: true, data: [...latestByPair.values()] };
 });
 
 async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fastify').FastifyReply) {
@@ -95,23 +103,68 @@ async function createOrder(side: 'BUY'|'SELL', body: unknown, reply: import('fas
   const phone = normalizePhone(parsed.data.whatsapp);
   const phoneHash = phoneDigest(phone);
   const phoneEncrypted = encryptPhone(phone);
-  const asset = await client.from('assets').select('id,symbol,enabled,public_visible,ask_before_sending').eq('symbol', parsed.data.assetSymbol).eq('enabled', true).eq('public_visible', true).is('archived_at', null).maybeSingle();
-  if (asset.error || !asset.data) return reply.code(400).send({ ok: false, error: 'That asset is unavailable for new requests.' });
-  const existing = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,whatsapp_hash').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+  const requestedNetworkCode = side === 'SELL' ? parsed.data.network?.trim().toUpperCase() : undefined;
+  const existing = await client.from('orders').select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+  if (existing.error) return reply.code(503).send({ ok: false, error: 'The order could not be verified. Please try again shortly.' });
   if (existing.data) {
-    if (existing.data.whatsapp_hash !== phoneHash || existing.data.side !== side || existing.data.asset_symbol !== asset.data.symbol || String(existing.data.quantity) !== parsed.data.quantity) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
-    return { ok: true, data: { orderId: existing.data.order_id, side: existing.data.side, assetSymbol: existing.data.asset_symbol, network: existing.data.network_code, quantity: existing.data.quantity, status: existing.data.status, createdAt: existing.data.created_at, rateSnapshot: null, walletInstructions: null, bankInstructions: null } };
+    const storedSnapshot = existing.data.initial_rate_snapshot as { networkCode?: string } | null;
+    const storedNetworkCode = storedSnapshot?.networkCode ?? existing.data.network_code;
+    if (existing.data.whatsapp_hash !== phoneHash || existing.data.side !== side || existing.data.asset_symbol !== parsed.data.assetSymbol || String(existing.data.quantity) !== parsed.data.quantity || (requestedNetworkCode && storedNetworkCode !== requestedNetworkCode)) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
+    return { ok: true, data: { orderId: existing.data.order_id, side: existing.data.side, assetSymbol: existing.data.asset_symbol, network: existing.data.network_code, quantity: existing.data.quantity, status: existing.data.status, createdAt: existing.data.created_at, rateSnapshot: existing.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
+  }
+  const asset = await client.from('assets').select('id,symbol,enabled,public_visible,ask_before_sending,publication_status').eq('symbol', parsed.data.assetSymbol).eq('enabled', true).eq('public_visible', true).in('publication_status', ['PUBLISHED','ASK_BEFORE_SENDING']).is('archived_at', null).maybeSingle();
+  if (asset.error || !asset.data) return reply.code(400).send({ ok: false, error: 'That asset is unavailable for new requests.' });
+  let selectedNetwork: { id: string; code: string } | null = null;
+  if (requestedNetworkCode) {
+    const network = await client.from('networks').select('id,code').eq('code', requestedNetworkCode).eq('enabled', true).maybeSingle();
+    if (network.error) return reply.code(503).send({ ok: false, error: 'The selected network could not be verified.' });
+    if (!network.data) return reply.code(400).send({ ok: false, error: 'That network is unavailable for this request.' });
+    const pair = await client.from('asset_networks').select('network_id').eq('asset_id', asset.data.id).eq('network_id', network.data.id).eq('enabled', true).maybeSingle();
+    if (pair.error) return reply.code(503).send({ ok: false, error: 'The selected asset/network pair could not be verified.' });
+    if (!pair.data) return reply.code(400).send({ ok: false, error: 'That network is not enabled for this asset.' });
+    selectedNetwork = network.data;
   }
   let rateSnapshot: Record<string, string> | null = null;
-  if (side === 'SELL') {
-    const rates = await client.from('sell_rates').select('unit_rate,currency,network_id,effective_at').eq('asset_id', asset.data.id).eq('published', true).lte('effective_at', new Date().toISOString()).order('effective_at', { ascending: false }).limit(20);
-    const pairs = rates.data ?? [];
-    const newest = pairs[0];
-    if (newest && new Set(pairs.map(x => `${x.network_id}:${x.currency}`)).size === 1) rateSnapshot = { unitRate: String(newest.unit_rate), currency: newest.currency };
+  if (side === 'SELL' && !asset.data.ask_before_sending) {
+    let rateQuery = client.from('sell_rates').select('unit_rate,currency,network_id,effective_at,networks!inner(code,enabled)').eq('asset_id', asset.data.id).eq('published', true).eq('ask_before_sending', false).lte('effective_at', new Date().toISOString()).eq('networks.enabled', true).order('effective_at', { ascending: false }).order('updated_at', { ascending: false }).limit(50);
+    if (selectedNetwork) rateQuery = rateQuery.eq('network_id', selectedNetwork.id);
+    const [rates, supportedPairs] = await Promise.all([
+      rateQuery,
+      client.from('asset_networks').select('network_id').eq('asset_id', asset.data.id).eq('enabled', true)
+    ]);
+    if (rates.error || supportedPairs.error) return reply.code(503).send({ ok: false, error: 'The latest SELL price could not be verified.' });
+    const enabledNetworkIds = new Set((supportedPairs.data ?? []).map(pair => pair.network_id));
+    const pairs = (rates.data ?? []).filter(rate => enabledNetworkIds.has(rate.network_id));
+    const latestByPair = new Map<string, (typeof pairs)[number]>();
+    for (const rate of pairs) {
+      const key = rate.network_id;
+      if (!latestByPair.has(key)) latestByPair.set(key, rate);
+    }
+    const latestRates = [...latestByPair.values()];
+    const newest = selectedNetwork ? latestRates.find(rate => rate.network_id === selectedNetwork?.id) : latestRates.length === 1 ? latestRates[0] : undefined;
+    if (requestedNetworkCode && !newest) return reply.code(400).send({ ok: false, error: 'The selected network no longer has a published SELL price.' });
+    if (newest) {
+      const relation = newest.networks as { code?: string } | { code?: string }[] | null;
+      const networkCode = selectedNetwork?.code ?? (Array.isArray(relation) ? relation[0]?.code : relation?.code);
+      if (networkCode) {
+        selectedNetwork ??= { id: newest.network_id, code: networkCode };
+        rateSnapshot = { unitRate: String(newest.unit_rate), currency: newest.currency, networkId: newest.network_id, networkCode };
+      }
+    }
   }
   const orderId = generateOrderId();
-  const inserted = await client.from('orders').insert({ order_id: orderId, side, asset_id: asset.data.id, asset_symbol: asset.data.symbol, quantity: parsed.data.quantity, whatsapp_encrypted: phoneEncrypted, whatsapp_hash: phoneHash, destination_address: side === 'BUY' ? parsed.data.destinationAddress ?? null : null, destination_memo: side === 'BUY' ? parsed.data.destinationMemo ?? null : null, idempotency_key: parsed.data.idempotencyKey, status: side === 'BUY' ? 'AWAITING_QUOTE' : 'SUBMITTED', initial_rate_snapshot: rateSnapshot }).select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').single();
-  if (inserted.error) return reply.code(503).send({ ok: false, error: 'The order could not be saved. Please try again shortly.' });
+  const inserted = await client.from('orders').insert({ order_id: orderId, side, asset_id: asset.data.id, asset_symbol: asset.data.symbol, network_id: selectedNetwork?.id ?? null, network_code: selectedNetwork?.code ?? null, quantity: parsed.data.quantity, whatsapp_encrypted: phoneEncrypted, whatsapp_hash: phoneHash, destination_address: side === 'BUY' ? parsed.data.destinationAddress ?? null : null, destination_memo: side === 'BUY' ? parsed.data.destinationMemo ?? null : null, idempotency_key: parsed.data.idempotencyKey, status: side === 'BUY' ? 'AWAITING_QUOTE' : 'SUBMITTED', initial_rate_snapshot: rateSnapshot }).select('id,order_id,side,asset_symbol,network_code,quantity,status,created_at').single();
+  if (inserted.error) {
+    // A concurrent request with the same idempotency key may win the insert race.
+    const raced = await client.from('orders').select('order_id,side,asset_symbol,network_code,quantity,status,created_at,whatsapp_hash,initial_rate_snapshot').eq('idempotency_key', parsed.data.idempotencyKey).maybeSingle();
+    if (raced.data) {
+      const storedSnapshot = raced.data.initial_rate_snapshot as { networkCode?: string } | null;
+      const storedNetworkCode = storedSnapshot?.networkCode ?? raced.data.network_code;
+      if (raced.data.whatsapp_hash !== phoneHash || raced.data.side !== side || raced.data.asset_symbol !== parsed.data.assetSymbol || String(raced.data.quantity) !== parsed.data.quantity || (requestedNetworkCode && storedNetworkCode !== requestedNetworkCode)) return reply.code(409).send({ ok: false, error: 'This request key was already used for different order details.' });
+      return { ok: true, data: { orderId: raced.data.order_id, side: raced.data.side, assetSymbol: raced.data.asset_symbol, network: raced.data.network_code, quantity: raced.data.quantity, status: raced.data.status, createdAt: raced.data.created_at, rateSnapshot: raced.data.initial_rate_snapshot ?? null, walletInstructions: null, bankInstructions: null } };
+    }
+    return reply.code(503).send({ ok: false, error: 'The order could not be saved. Please try again shortly.' });
+  }
   return reply.code(201).send({ ok: true, data: { orderId: inserted.data.order_id, side: inserted.data.side, assetSymbol: inserted.data.asset_symbol, network: inserted.data.network_code, quantity: inserted.data.quantity, status: inserted.data.status, createdAt: inserted.data.created_at, rateSnapshot, walletInstructions: null, bankInstructions: null } });
 }
 app.post('/api/v1/orders/sell', async (request, reply) => createOrder('SELL', request.body, reply));
@@ -317,6 +370,7 @@ app.post('/api/v1/orders/quote-v2-decision',{config:{rateLimit:{max:8,timeWindow
 });
 
 registerAdminManagementRoutes(app, adminClient, phoneDigest, requireDb);
+registerAdminAssetWorkflowRoutes(app, adminClient);
 
 const port = Number(process.env.NODE_ENV === 'production' ? process.env.PORT ?? 3001 : process.env.API_PORT ?? 3001);
 await app.listen({ port, host: '0.0.0.0' });

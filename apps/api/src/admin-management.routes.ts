@@ -7,9 +7,10 @@ type AdminContext = { client: SupabaseClient; actor: string; role: string };
 type Authenticate = (request: FastifyRequest) => Promise<AdminContext | null>;
 const uuid = z.string().uuid();
 const currency = z.string().regex(/^[A-Z]{3}$/);
-const assetInput = z.object({ category: z.enum(['LAUNCHED','PRE_LAUNCH','STABLECOIN','OTHER']).default('OTHER'), description: z.string().trim().max(500).nullable().optional(), symbol: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/), display_name: z.string().trim().min(2).max(80), precision: z.coerce.number().int().min(0).max(18).default(8), enabled: z.boolean().default(false), public_visible: z.boolean().default(false), ask_before_sending: z.boolean().default(true), display_order: z.coerce.number().int().min(0).max(10000).default(0), warning: z.string().trim().max(300).nullable().optional() });
+const safeIconPath = z.union([z.string().trim().max(500).url().refine(value => { try { return new URL(value).protocol === 'https:'; } catch { return false; } }), z.string().trim().max(300).regex(/^\/(?!\/)[^\s]*$/), z.null()]);
+const assetInput = z.object({ category: z.enum(['LAUNCHED','PRE_LAUNCH','STABLECOIN','OTHER']).default('OTHER'), description: z.string().trim().max(500).nullable().optional(), icon_path: safeIconPath.optional(), symbol: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{2,16}$/), display_name: z.string().trim().min(2).max(80), precision: z.coerce.number().int().min(0).max(18).default(8), enabled: z.boolean().default(false), public_visible: z.boolean().default(false), ask_before_sending: z.boolean().default(true), display_order: z.coerce.number().int().min(0).max(10000).default(0), warning: z.string().trim().max(300).nullable().optional() });
 const networkInput = z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,24}$/), display_name: z.string().trim().min(2).max(80), enabled: z.boolean().default(true) });
-const rateInput = z.object({ asset_id: uuid, network_id: uuid, unit_rate: z.string().regex(/^\d+(?:\.\d{1,12})?$/), currency, published: z.boolean().default(false), ask_before_sending: z.boolean().default(false), effective_at: z.string().datetime().optional() });
+const rateInput = z.object({ asset_id: uuid, network_id: uuid, unit_rate: z.string().trim().regex(/^(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/).refine(value => /[1-9]/.test(value)), currency, published: z.boolean().default(false), ask_before_sending: z.boolean().default(false), effective_at: z.string().datetime().optional() });
 const walletInput = z.object({ asset_id: uuid, network_id: uuid, address: z.string().trim().min(8).max(240), memo_requirement: z.string().trim().max(300).nullable().optional(), network_instructions: z.string().trim().max(1000).nullable().optional(), active: z.boolean().default(false) });
 const bankInput = z.object({ bank_name: z.string().trim().min(2).max(100), account_name: z.string().trim().min(2).max(120), account_number: z.string().trim().regex(/^[0-9]{6,20}$/), currency, active: z.boolean().default(false) });
 const quoteInput = z.object({ unitRate: z.string().regex(/^\d+(?:\.\d{1,12})?$/), currency, terms: z.string().trim().min(1).max(2000), expiresAt: z.string().datetime(), internalNotes: z.string().trim().max(1000).optional() });
@@ -38,16 +39,17 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
   app.get('/api/v1/admin/config', async (request, reply) => {
     const auth = await privileged(request, reply, authenticate, true); if (!auth) return;
     const c = auth.client;
-    const [assets, networks, pairs, rates, wallets, banks] = await Promise.all([
-      c.from('assets').select('id,symbol,display_name,category,description,icon_path,precision,enabled,public_visible,ask_before_sending,display_order,warning,archived_at,updated_at').order('display_order'),
+    const [assets, networks, pairs, rates, wallets, banks, history] = await Promise.all([
+      c.from('assets').select('id,symbol,display_name,category,description,icon_path,precision,enabled,public_visible,ask_before_sending,publication_status,display_order,warning,archived_at,updated_at').order('display_order'),
       c.from('networks').select('id,code,display_name,enabled').order('display_name'),
       c.from('asset_networks').select('asset_id,network_id,enabled,warning'),
-      c.from('sell_rates').select('id,asset_id,network_id,unit_rate,currency,published,ask_before_sending,effective_at,assets(symbol),networks(code)').order('effective_at',{ascending:false}).limit(200),
+      c.from('sell_rates').select('id,asset_id,network_id,unit_rate,currency,published,ask_before_sending,effective_at,created_at,updated_at,assets(symbol),networks(code)').order('created_at',{ascending:false}).limit(200),
       c.from('wallets').select('id,asset_id,network_id,address,memo_requirement,network_instructions,active,archived_at,assets(symbol),networks(code)').order('created_at',{ascending:false}),
-      c.from('bank_accounts').select('id,bank_name,account_name,account_number,currency,active').order('created_at',{ascending:false})
+      c.from('bank_accounts').select('id,bank_name,account_name,account_number,currency,active').order('created_at',{ascending:false}),
+      c.from('sell_rate_history').select('id,asset_id,network_id,event,previous_unit_rate,unit_rate,previous_currency,currency,previous_status,publication_status,changed_by,changed_at,networks(code)').order('changed_at',{ascending:false}).limit(300)
     ]);
-    if ([assets,networks,pairs,rates,wallets,banks].some(x=>x.error)) return reply.code(503).send({ok:false,error:'Business configuration is unavailable.'});
-    return {ok:true,data:{assets:assets.data??[],networks:networks.data??[],assetNetworks:pairs.data??[],rates:rates.data??[],wallets:wallets.data??[],bankAccounts:banks.data??[]}};
+    if ([assets,networks,pairs,rates,wallets,banks,history].some(x=>x.error)) return reply.code(503).send({ok:false,error:'Business configuration is unavailable.'});
+    return {ok:true,data:{assets:assets.data??[],networks:networks.data??[],assetNetworks:pairs.data??[],rates:rates.data??[],priceHistory:history.data??[],wallets:wallets.data??[],bankAccounts:banks.data??[]}};
   });
   app.post('/api/v1/admin/config/assets', async (request,reply)=>{
     const a=await privileged(request,reply,authenticate,true); if(!a)return;
@@ -92,17 +94,21 @@ export function registerAdminManagementRoutes(app: FastifyInstance, authenticate
   app.post('/api/v1/admin/config/rates', async (request,reply)=>{
     const a=await privileged(request,reply,authenticate,true); if(!a)return;
     const p=rateInput.safeParse(request.body); if(!p.success)return invalid(reply);
-    const r=await a.client.from('sell_rates').insert({...p.data,updated_by:a.actor}).select('id,asset_id,network_id,unit_rate,currency,published,ask_before_sending,effective_at').single();
-    if(r.error)return reply.code(409).send({ok:false,error:'Rate could not be saved. Check the asset/network selection and rate.'});
-    await a.client.from('audit_logs').insert({actor_type:'admin',actor_id:a.actor,action:'sell_rate.created',entity_type:'sell_rate',entity_id:r.data.id,metadata:{asset_id:r.data.asset_id,network_id:r.data.network_id,published:r.data.published}});
+    if(!p.data.published&&!p.data.ask_before_sending)return reply.code(409).send({ok:false,error:'Use the unified asset and SELL-price workflow to save a draft or hide an asset.'});
+    const status=p.data.ask_before_sending?'ASK_BEFORE_SENDING':p.data.published?'PUBLISHED':'DRAFT';
+    const r=await a.client.rpc('admin_save_asset_sell_workflow',{p_asset_id:p.data.asset_id,p_asset_data:null,p_network_id:p.data.network_id,p_unit_rate:p.data.unit_rate,p_currency:p.data.currency,p_publication_status:status,p_actor:a.actor});
+    if(r.error)return reply.code(409).send({ok:false,error:'Rate could not be saved. Check the asset/network selection and positive price.'});
     return reply.code(201).send({ok:true,data:r.data});
   });
   app.patch('/api/v1/admin/config/rates/:id', async (request,reply)=>{
     const a=await privileged(request,reply,authenticate,true); if(!a)return;
     const ip=idParam.safeParse(request.params); const p=z.object({published:z.boolean(),ask_before_sending:z.boolean().optional()}).safeParse(request.body); if(!ip.success||!p.success)return invalid(reply);
-    const r=await a.client.from('sell_rates').update({...p.data,updated_at:new Date().toISOString()}).eq('id',ip.data.id).select('id,published,ask_before_sending').maybeSingle();
-    if(r.error||!r.data)return reply.code(409).send({ok:false,error:'Rate could not be updated.'});
-    await a.client.from('audit_logs').insert({actor_type:'admin',actor_id:a.actor,action:'sell_rate.updated',entity_type:'sell_rate',entity_id:r.data.id,metadata:p.data});
+    if(!p.data.published&&!p.data.ask_before_sending)return reply.code(409).send({ok:false,error:'Use the unified asset and SELL-price workflow to save a draft or hide an asset.'});
+    const existing=await a.client.from('sell_rates').select('id,asset_id,network_id,unit_rate,currency').eq('id',ip.data.id).maybeSingle();
+    if(existing.error||!existing.data)return reply.code(409).send({ok:false,error:'Rate could not be updated.'});
+    const status=p.data.ask_before_sending?'ASK_BEFORE_SENDING':p.data.published?'PUBLISHED':'HIDDEN';
+    const r=await a.client.rpc('admin_save_asset_sell_workflow',{p_asset_id:existing.data.asset_id,p_asset_data:null,p_network_id:existing.data.network_id,p_unit_rate:String(existing.data.unit_rate),p_currency:String(existing.data.currency).trim(),p_publication_status:status,p_actor:a.actor});
+    if(r.error)return reply.code(409).send({ok:false,error:'Rate could not be updated.'});
     return {ok:true,data:r.data};
   });
   app.post('/api/v1/admin/config/wallets', async (request,reply)=>{

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Info, Search } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { subscribeToPublicDataRefresh } from '../lib/public-data-refresh';
 import { SiteFooter, SiteHeader } from './site-chrome';
 import styles from './market-experience.module.css';
 
@@ -12,7 +13,7 @@ type AssetNetwork = { enabled?: boolean; networks?: Network | Network[] | null }
 type Rate = {
   asset_id?: string;
   network_id?: string;
-  assets?: { symbol?: string; display_name?: string };
+  assets?: { symbol?: string; display_name?: string; icon_path?: string | null };
   networks?: Network | Network[] | null;
   unit_rate: string | number;
   currency: string;
@@ -22,6 +23,7 @@ type Rate = {
 type PublicAsset = {
   symbol: string;
   display_name?: string;
+  icon_path?: string | null;
   ask_before_sending?: boolean;
   category?: 'LAUNCHED' | 'PRE_LAUNCH' | 'STABLECOIN' | 'OTHER';
   asset_networks?: AssetNetwork[] | null;
@@ -58,23 +60,27 @@ export default function MarketExperience() {
 
   useEffect(() => {
     let active = true;
-    fetch(apiUrl('/public/assets'))
-      .then(async response => {
-        const payload = await response.json();
-        if (!response.ok || !payload.ok) throw new Error('Assets unavailable');
-        return payload.data as PublicAsset[];
-      })
-      .then(rows => { if (active) { setAssets(rows); setAssetsState('ready'); } })
-      .catch(() => { if (active) setAssetsState('unavailable'); });
-    fetch(apiUrl('/public/sell-rates'))
-      .then(async response => {
-        const payload = await response.json();
-        if (!response.ok || !payload.ok) throw new Error('Rates unavailable');
-        return payload.data as Rate[];
-      })
-      .then(rows => { if (active) { setRates(rows); setRatesState('ready'); } })
-      .catch(() => { if (active) setRatesState('unavailable'); });
-    return () => { active = false; };
+    const refresh = () => {
+      fetch(apiUrl('/public/assets'), { cache: 'no-store' })
+        .then(async response => {
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) throw new Error('Assets unavailable');
+          return payload.data as PublicAsset[];
+        })
+        .then(rows => { if (active) { setAssets(rows); setAssetsState('ready'); } })
+        .catch(() => { if (active) setAssetsState('unavailable'); });
+      fetch(apiUrl('/public/sell-rates'), { cache: 'no-store' })
+        .then(async response => {
+          const payload = await response.json();
+          if (!response.ok || !payload.ok) throw new Error('Rates unavailable');
+          return payload.data as Rate[];
+        })
+        .then(rows => { if (active) { setRates(rows); setRatesState('ready'); } })
+        .catch(() => { if (active) setRatesState('unavailable'); });
+    };
+    refresh();
+    const unsubscribe = subscribeToPublicDataRefresh(refresh);
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   const ratesBySymbol = useMemo(() => {
@@ -166,7 +172,7 @@ export default function MarketExperience() {
           const isExpanded = expanded.has(asset.symbol);
           return <article className={styles.assetCard} key={asset.symbol}>
             <div className={styles.assetMain}>
-              <span className={styles.assetMark} aria-hidden="true">{asset.symbol.slice(0, 2)}</span>
+              <span className={styles.assetMark} aria-hidden="true">{asset.icon_path ? <img src={asset.icon_path} alt=""/> : asset.symbol.slice(0, 2)}</span>
               <div className={styles.assetIdentity}>
                 <strong className={styles.assetName}>{asset.display_name ?? asset.symbol}</strong>
                 <span className={styles.assetSymbol}>{asset.symbol} · {asset.category === 'PRE_LAUNCH' ? 'Pre-launch' : asset.category === 'STABLECOIN' ? 'Stablecoin' : 'Launched'}</span>
