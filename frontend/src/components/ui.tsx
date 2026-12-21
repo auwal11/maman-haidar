@@ -88,6 +88,7 @@ export function Header({
           <span aria-hidden="true">|</span>
           <button type="button" className={locale === 'ha' ? 'selected' : ''} aria-pressed={locale === 'ha'} onClick={() => setLocale('ha')}>HA</button>
         </div>
+        <a className="role-switch" href={admin ? '/' : '/admin'}>{t(locale, admin ? 'customerPortal' : 'adminPortal')}</a>
         <button className="icon-button theme-button" type="button" aria-label={`${t(locale, 'theme')}: ${t(locale, theme)}`} aria-pressed={theme === 'dark'} onClick={toggleTheme}>{theme === 'dark' ? '☼' : '◐'}</button>
       </div>
     </header>
@@ -115,7 +116,7 @@ export function BottomNav({
 }
 
 function navIcon(tab: CustomerTab | AdminTab): string {
-  const icons: Record<CustomerTab | AdminTab, string> = { home: '⌂', buy: '↓', sell: '↑', track: '◎', overview: '▦', orders: '▤', rates: '◇', setup: '⚙' }
+  const icons: Record<CustomerTab | AdminTab, string> = { home: '⌂', buy: '↑', sell: '↓', track: '▢', overview: '▦', orders: '▤', rates: '◇', setup: '⚙' }
   return icons[tab]
 }
 

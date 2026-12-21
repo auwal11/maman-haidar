@@ -143,13 +143,17 @@ function OrderForm({ type, assets, loadingAssets, initialSymbol, created, locale
 
   return (
     <section className="form-view">
-      <PageTitle title={t(locale, type === 'BUY' ? 'buyTitle' : 'sellTitle')} subtitle={t(locale, 'formBody')} />
+      <PageTitle title={t(locale, type === 'BUY' ? 'buyTitle' : 'sellTitle')} subtitle={t(locale, type === 'BUY' ? 'formBodyBuy' : 'formBodySell')} />
       <form className="form-card" onSubmit={submit} noValidate>
-        <Field label={t(locale, 'chooseToken')}>
-          <select className="input-select" value={symbol} onChange={(event) => setSymbol(event.target.value)} required aria-label={t(locale, 'chooseToken')}>
-            {assets.map((asset) => <option key={asset.symbol} value={asset.symbol}>{asset.symbol} · {asset.name}</option>)}
-          </select>
-        </Field>
+        <div className="field token-field">
+          <span className="field-label">{t(locale, 'chooseToken')}</span>
+          <div className="token-grid" role="group" aria-label={t(locale, 'chooseToken')}>
+            {assets.map((asset) => <button className={`token-option${symbol === asset.symbol ? ' selected' : ''}`} key={asset.symbol} type="button" aria-pressed={symbol === asset.symbol} onClick={() => setSymbol(asset.symbol)}>
+              <span className="token-option-copy"><strong>{asset.symbol}</strong><small>{type === 'SELL' && asset.sellRateNgn ? formatNaira(asset.sellRateNgn) : t(locale, 'askBefore')}</small></span>
+              <span className="token-mark" aria-hidden="true">{asset.symbol.slice(0, 2)}</span>
+            </button>)}
+          </div>
+        </div>
         {loadingAssets && <p className="field-hint">{locale === 'en' ? 'Loading available tokens…' : 'Ana loda alamomin da ake da su…'}</p>}
         {!loadingAssets && !assets.length && <InlineNotice tone="warning">{t(locale, 'noRates')}</InlineNotice>}
         <Field label={t(locale, 'quantity')} error={errors.quantity}>
@@ -257,6 +261,10 @@ function OrderChat({ orderCode, token, locale }: { orderCode: string; token: str
       <section className="order-summary-card">
         <div className="order-summary-heading"><div><small>{t(locale, 'orderId')}</small><strong className="mono">{data.orderCode}</strong></div><StatusPill status={data.status} locale={locale} /></div>
         <div className="order-stats"><div><dt>{t(locale, 'token')}</dt><dd className="mono">{formatQuantity(data.quantity)} {data.symbol}</dd></div><div><dt>{t(locale, 'nextAction')}</dt><dd>{actionText}</dd></div></div>
+        {data.status !== 'CANCELLED' && <ol className="order-stage-track" aria-label={locale === 'en' ? 'Order progress' : 'Ci gaban oda'}>{(['submitted', 'chatStage', 'agreedStage', 'verifyStage', 'doneStage'] as const).map((stage, index) => {
+          const activeStage = data.status === 'NEW' ? 0 : data.status === 'QUOTED' ? 1 : data.status === 'PRICE_AGREED' ? 2 : data.status === 'INSTRUCTIONS_ASSIGNED' || data.status === 'INCOMING_VERIFIED' ? 3 : 4
+          return <li className={index <= activeStage ? 'reached' : ''} aria-current={index === activeStage ? 'step' : undefined} key={stage}><span>{index + 1}</span><small>{t(locale, stage)}</small></li>
+        })}</ol>}
         {data.sellRateSnapshotNgn && <div className="snapshot-row"><span>{t(locale, 'initialEstimate')}</span><strong className="mono">{formatNaira(data.initialEstimatedTotalNgn)} <small>({formatNaira(data.sellRateSnapshotNgn)} / {data.symbol})</small></strong></div>}
         {data.agreedTotalNgn && <div className="locked-row"><span>{t(locale, 'lockedTerms')}</span><strong className="mono">{formatNaira(data.agreedUnitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(data.agreedTotalNgn)}</strong><small>{t(locale, 'lockedTermsNote')}</small></div>}
         {data.status === 'PRICE_AGREED' && <InlineNotice tone="warning">{t(locale, 'cancelBlocked')}</InlineNotice>}

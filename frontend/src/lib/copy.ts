@@ -1,9 +1,9 @@
 export type Locale = 'en' | 'ha'
 
 const en = {
-  tagline: 'Digital asset OTC', home: 'Home', buy: 'BUY', sell: 'SELL', track: 'Track', overview: 'Overview', orders: 'Orders', rates: 'Rates', setup: 'Setup',
-  navigation: 'Primary navigation', language: 'Language', theme: 'Theme', light: 'Light', dark: 'Dark', live: 'LIVE', you: 'You', system: 'System', exchange: 'A clearer way to exchange.',
-  heroBody: 'Buy or sell digital assets with a clear quote, verified instructions, and a real person in your order chat.',
+  tagline: 'Digital asset OTC', home: 'Home', buy: 'BUY', sell: 'SELL', track: 'Track', overview: 'Overview', orders: 'Orders', rates: 'Rates', setup: 'Setup', adminPortal: 'Admin', customerPortal: 'Customer', submitted: 'Submitted', chatStage: 'Chat', agreedStage: 'Agreed', verifyStage: 'Verify', doneStage: 'Done', formBodyBuy: 'Request a private BUY quote and agree on the details with admin in your order chat.', formBodySell: 'Review published SELL rates or request a quote for tokens without a set rate.',
+  navigation: 'Primary navigation', language: 'Language', theme: 'Theme', light: 'Light', dark: 'Dark', live: 'LIVE', you: 'You', system: 'System', exchange: 'Buy & Sell Crypto With Clarity.',
+  heroBody: 'Guest checkout with private BUY quotes, published SELL rates, and live order chat.',
   startBuy: 'Buy crypto', startSell: 'Sell crypto', trackOrder: 'Track an order', market: 'Published SELL rates', marketNote: 'Indicative only. Final terms are agreed securely in your order chat.',
   askBefore: 'Ask before sending', noRates: 'No active assets are available yet.', howItWorks: 'How it works', step1: 'Choose a token and submit your order.', step2: 'Agree on the price in your order chat.', step3: 'Follow verified instructions and track each step.', faq: 'Frequently asked questions',
   faqQ1: 'Do I need an account?', faqA1: 'No. Place an order with your token, quantity, and WhatsApp number. Keep your order ID to return to the conversation.',
@@ -34,7 +34,7 @@ const en = {
 } as const
 
 const ha: Record<keyof typeof en, string> = {
-  tagline: 'Cinikin kadarorin dijital', home: 'Gida', buy: 'SAYA', sell: 'SAYAR', track: 'Bibiyar oda', overview: 'Taƙaitawa', orders: 'Oda', rates: 'Farashi', setup: 'Saituna',
+  tagline: 'Cinikin kadarorin dijital', home: 'Gida', buy: 'SAYA', sell: 'SAYAR', track: 'Bibiyar oda', overview: 'Taƙaitawa', orders: 'Oda', rates: 'Farashi', setup: 'Saituna', adminPortal: 'Admin', customerPortal: 'Abokin ciniki', submitted: 'An aika', chatStage: 'Tattaunawa', agreedStage: 'An amince', verifyStage: 'Tabbatarwa', doneStage: 'An kammala', formBodyBuy: 'Nemi farashin SAYE na musamman, sannan ku amince da bayanai ta tattaunawar odarka.', formBodySell: 'Duba farashin SAYARWA da aka wallafa ko ka nemi farashi ga alamar da ba ta da farashi.',
   navigation: 'Babban kewayawa', language: 'Harshe', theme: 'Jigo', light: 'Haske', dark: 'Duhu', live: 'YANA AIKI', you: 'Kai', system: 'Tsari', exchange: 'Hanya mafi sauƙi ta mu’amala.',
   heroBody: 'Saya ko sayar da kadarorin dijital tare da bayyanannen farashi, ingantattun umarni, da tattaunawa ta musamman ga odarka.',
   startBuy: 'Saya crypto', startSell: 'Sayar da crypto', trackOrder: 'Bibiyi oda', market: 'Farashin SAYAR da aka wallafa', marketNote: 'Ƙiyasi ne kawai. Za a amince da ƙarshe cikin amintacciyar tattaunawar odarka.',

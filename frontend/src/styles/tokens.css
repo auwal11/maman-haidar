@@ -2,9 +2,9 @@
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --font-head: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-head: 'Inter', system-ui, -apple-system, sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --header-h: 58px;
   --nav-h: 66px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
