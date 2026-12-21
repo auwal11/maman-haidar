@@ -15,6 +15,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
   const email = `api-${suffix.toLowerCase()}@example.test`
   let orderCodes: string[] = []
   let assetId = '', walletId = '', bankId = '', adminId = ''
+  let previousSupportSetting: string | null = null
+  let hadSupportSetting = false
   const server = app.listen(0)
   await new Promise<void>((resolve) => server.once('listening', resolve))
   const address = server.address()
@@ -22,11 +24,11 @@ test('admin and customer API security and transactional order flow', { timeout: 
   const base = `http://127.0.0.1:${address.port}`
   let cookie = ''
   let csrf = ''
-  const call = async (path: string, options: { method?: string; body?: unknown; token?: string; admin?: boolean; csrf?: boolean; origin?: string } = {}) => {
+  const call = async (path: string, options: { method?: string; body?: unknown; token?: string; admin?: boolean; csrf?: boolean | string; origin?: string } = {}) => {
     const headers: Record<string, string> = { origin: options.origin ?? 'http://localhost:5173' }
     if (options.body !== undefined) headers['content-type'] = 'application/json'
     if (options.admin && cookie) headers.cookie = cookie
-    if (options.csrf) headers['x-csrf-token'] = csrf
+    if (options.csrf) headers['x-csrf-token'] = options.csrf === true ? csrf : options.csrf
     if (options.token) headers['x-order-access-token'] = options.token
     return fetch(`${base}${path}`, { method: options.method ?? 'GET', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) })
   }
@@ -50,9 +52,11 @@ test('admin and customer API security and transactional order flow', { timeout: 
   try {
     const adminResult = await pool.query('INSERT INTO admins(email,password_hash,is_active) VALUES($1,$2,true) RETURNING id', [email, await bcrypt.hash('correct-test-password', 4)])
     adminId = adminResult.rows[0].id
-    assetId = (await pool.query('INSERT INTO assets(symbol,name,is_active,sell_rate_ngn,sell_rate_published) VALUES($1,$2,true,100,true) RETURNING id', [symbol, 'API test asset'])).rows[0].id
+    assetId = (await pool.query('INSERT INTO assets(symbol,name,is_active,sell_rate_ngn,sell_rate_published,homepage_market) VALUES($1,$2,true,100,true,true) RETURNING id', [symbol, 'API test asset'])).rows[0].id
     walletId = (await pool.query('INSERT INTO wallets(token_symbol,label,address,is_active) VALUES($1,$2,$3,true) RETURNING id', [symbol, 'Test wallet', '0x-test-wallet'])).rows[0].id
     bankId = (await pool.query('INSERT INTO bank_accounts(bank_name,account_name,account_number,is_active) VALUES($1,$2,$3,true) RETURNING id', ['Test Bank', 'Test Beneficiary', '0000000000'])).rows[0].id
+    const publicMarket = await (await call('/api/public/assets')).json() as any
+    assert.ok(publicMarket.assets.some((asset: any) => asset.symbol === symbol && asset.sellRateNgn === '100.00' && asset.homepageMarket === true))
 
     assert.equal((await call('/api/admin/overview')).status, 401)
     assert.equal((await call('/api/admin/settings', { method: 'PATCH', body: { settings: { business_name: 'Blocked' } } })).status, 401)
@@ -66,7 +70,15 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.match(cookie, /mh_admin=/)
     assert.match(cookie, /mh_csrf=/)
     assert.equal((await call('/api/admin/auth/me', { admin: true })).status, 200)
+    const priorSupport = await pool.query("SELECT setting_value FROM app_settings WHERE setting_key='whatsapp_support_number'")
+    hadSupportSetting = priorSupport.rows.length > 0
+    previousSupportSetting = priorSupport.rows[0]?.setting_value ?? null
+    assert.equal((await call('/api/admin/settings', { method: 'PATCH', body: { settings: { whatsapp_support_number: '+2348012345678' } }, admin: true, csrf: true })).status, 200)
+    assert.deepEqual(await (await call('/api/public/settings')).json(), { whatsappSupportUrl: 'https://wa.me/2348012345678' })
     assert.equal((await adminPost('/api/admin/settings', { settings: { business_name: 'Blocked without CSRF' } }, false)).status, 403)
+    const invalidCsrf = await call('/api/admin/settings', { method: 'PATCH', body: { settings: { business_name: 'Blocked with invalid CSRF' } }, admin: true, csrf: 'invalid-csrf-token' })
+    assert.equal(invalidCsrf.status, 403)
+    assert.deepEqual(await invalidCsrf.json(), { error: 'CSRF_VALIDATION_FAILED' })
 
     const sell = await createOrder('SELL')
     const orderPath = `/api/customer/orders/${sell.order.orderCode}`
@@ -91,6 +103,10 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal(customerOffer.total_ngn, '251.00')
     const adminOffer = await adminPost(`/api/admin/orders/${sell.order.orderCode}/offers`, { unitRateNgn: '130', note: 'admin quote' })
     assert.equal(adminOffer.status, 201)
+    const customerView = await call(orderPath, { token: lookupToken })
+    const pendingOffer = (await customerView.json() as any).order.pendingOffer
+    assert.equal(pendingOffer.id, (await adminOffer.clone().json() as any).offer.id)
+    assert.equal(pendingOffer.unitRateNgn, '130.00')
     assert.equal((await customerPost(`${orderPath}/accept-offer`, { offerId: customerOffer.id }, lookupToken)).status, 409)
     const accepted = await customerPost(`${orderPath}/accept-offer`, { offerId: (await adminOffer.json() as any).offer.id }, lookupToken)
     assert.equal(accepted.status, 200)
@@ -121,7 +137,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/assign-instructions`, { bankAccountId: bankId })).status, 200)
     assert.equal((await call(buyPath, { token: buy.accessToken }).then((r) => r.json()) as any).order.instructions.bankAccount.accountNumber, '0000000000')
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/verify-incoming`, { verificationReference: 'BANK-VERIFIED-REF' })).status, 200)
-    assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99', realizedProfitNgn: '5.00' })).status, 200)
+    assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99', realizedProfitNgn: '0.00' })).status, 200)
 
     const customerCancel = await createOrder('BUY')
     assert.equal((await customerPost(`/api/customer/orders/${customerCancel.order.orderCode}/cancel`, {}, customerCancel.accessToken)).status, 200)
@@ -135,7 +151,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal(Number(totals.buy_volume_ngn), 99)
     assert.equal(Number(totals.sell_volume_ngn), 250)
     assert.equal(totals.completed_count, 2)
-    assert.equal(Number(totals.realized_profit_ngn), -7.34)
+    assert.equal(Number(totals.realized_profit_ngn), -12.34)
     const logout = await call('/api/admin/auth/logout', { method: 'POST', admin: true, csrf: false })
     assert.equal(logout.status, 403)
     assert.equal((await call('/api/admin/auth/logout', { method: 'POST', admin: true, csrf: true })).status, 204)
@@ -146,6 +162,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
       await cleanup.query('BEGIN')
       await cleanup.query("DELETE FROM order_financials WHERE order_id IN (SELECT id FROM orders WHERE token_symbol=$1 AND token_name_snapshot='API test asset')", [symbol])
       await cleanup.query("DELETE FROM orders WHERE token_symbol=$1 AND token_name_snapshot='API test asset'", [symbol])
+      if (hadSupportSetting) await cleanup.query("UPDATE app_settings SET setting_value=$1 WHERE setting_key='whatsapp_support_number'", [previousSupportSetting])
+      else await cleanup.query("DELETE FROM app_settings WHERE setting_key='whatsapp_support_number'")
       if (assetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [assetId])
       if (walletId) await cleanup.query('DELETE FROM wallets WHERE id=$1', [walletId])
       if (bankId) await cleanup.query('DELETE FROM bank_accounts WHERE id=$1', [bankId])
