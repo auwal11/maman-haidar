@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS orders (
   token_symbol text NOT NULL,
   token_name_snapshot text NOT NULL,
   quantity numeric(28, 8) NOT NULL CHECK (quantity > 0),
-  whatsapp_e164 text NOT NULL CHECK (whatsapp_e164 ~ E'^\\\\+[1-9][0-9]{7,14}$'),
+  whatsapp_e164 text NOT NULL CHECK (whatsapp_e164 ~ E'^\\+[1-9][0-9]{7,14}$'),
   status text NOT NULL DEFAULT 'NEW' CHECK (status IN ('NEW', 'QUOTED', 'PRICE_AGREED', 'INSTRUCTIONS_ASSIGNED', 'INCOMING_VERIFIED', 'COMPLETED', 'CANCELLED')),
   sell_rate_snapshot_ngn numeric(20, 2),
   initial_estimated_total_ngn numeric(20, 2),

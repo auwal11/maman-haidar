@@ -14,12 +14,8 @@ const envSchema = z.object({
 })
 
 const parsed = envSchema.safeParse(process.env)
-if (!parsed.success) {
-  throw new Error(`Invalid backend configuration: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`)
-}
-
-if (parsed.data.NODE_ENV === 'production' && !parsed.data.DATABASE_URL) {
-  throw new Error('DATABASE_URL must be configured in production')
-}
+if (!parsed.success) throw new Error(`Invalid backend configuration: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`)
+if (parsed.data.NODE_ENV === 'production' && !parsed.data.DATABASE_URL) throw new Error('DATABASE_URL must be configured in production')
+if (parsed.data.NODE_ENV === 'production' && !parsed.data.ADMIN_JWT_SECRET) throw new Error('ADMIN_JWT_SECRET must be configured in production and contain at least 32 characters')
 
 export const env = parsed.data

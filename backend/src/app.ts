@@ -5,6 +5,10 @@ import { rateLimit } from 'express-rate-limit'
 import helmet from 'helmet'
 import { env } from './config/env.js'
 import { publicRouter } from './routes/public.js'
+import { adminAuthRouter } from './routes/admin-auth.js'
+import { adminRouter } from './routes/admin.js'
+import { customerRouter } from './routes/customer.js'
+import { requireAdmin } from './middleware/auth.js'
 
 const app = express()
 const allowedOrigins = new Set([env.FRONTEND_ORIGIN])
@@ -32,12 +36,19 @@ app.get('/health', (_request, response) => {
 })
 
 app.use('/api/public', publicRouter)
+app.use('/api/admin/auth', adminAuthRouter)
+app.use('/api/admin', requireAdmin, adminRouter)
+app.use('/api', customerRouter)
 
 app.use((_request, response) => {
   response.status(404).json({ error: 'NOT_FOUND' })
 })
 
 const errors: ErrorRequestHandler = (error, _request, response, _next) => {
+  if (error instanceof Error && error.message === 'Origin is not allowed') {
+    response.status(403).json({ error: 'ORIGIN_NOT_ALLOWED' })
+    return
+  }
   if (error instanceof SyntaxError) {
     response.status(400).json({ error: 'INVALID_JSON' })
     return
