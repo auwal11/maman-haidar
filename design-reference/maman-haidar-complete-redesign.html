@@ -1,0 +1,2428 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>MAMAN HAIDAR — Digital Asset OTC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:ital,wght@0,600;0,700;0,800;1,700&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       1. DESIGN TOKENS — Sovereign Emerald & Warm Alabaster (Light & Dark)
+       ===================================================================== */
+    :root, [data-theme="light"] {
+      --bg-canvas: #F7F6F2;
+      --bg-surface: #FFFFFF;
+      --bg-muted: #EFECE5;
+      --primary: #0F3D2E;
+      --primary-hover: #0B2E22;
+      --primary-pressed: #072017;
+      --primary-soft: #E5EFEA;
+      --primary-fg: #FFFFFF;
+      --accent: #C86D3B;
+      --accent-soft: #FAECE4;
+      --text: #14221D;
+      --text-2: #4C5D56;
+      --text-muted: #6B7C75;
+      --border: #DED9CE;
+      --success: #15803D;
+      --success-soft: #E6F4EC;
+      --warning: #B45309;
+      --warning-soft: #FEF3C7;
+      --danger: #B91C1C;
+      --danger-soft: #FEE2E2;
+      --info: #1E3A5F;
+      --info-soft: #EFF6FF;
+      --shadow-sm: 0 1px 3px rgba(15, 61, 46, 0.05);
+      --shadow-md: 0 6px 20px rgba(15, 61, 46, 0.09);
+      --overlay: rgba(9, 19, 16, 0.52);
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #091310;
+      --bg-surface: #11211B;
+      --bg-muted: #172C24;
+      --primary: #1E664E;
+      --primary-hover: #267C60;
+      --primary-pressed: #17503D;
+      --primary-soft: #14362A;
+      --primary-fg: #F2F0EA;
+      --accent: #DF8654;
+      --accent-soft: #2E1F16;
+      --text: #F2F0EA;
+      --text-2: #B8C7C1;
+      --text-muted: #899B94;
+      --border: #233C32;
+      --success: #34D399;
+      --success-soft: #103025;
+      --warning: #FBBF24;
+      --warning-soft: #32240E;
+      --danger: #F87171;
+      --danger-soft: #351616;
+      --info: #93C5FD;
+      --info-soft: #152538;
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.25);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
+      --overlay: rgba(0, 0, 0, 0.68);
+    }
+
+    :root {
+      --font-head: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      --header-h: 56px;
+      --nav-h: 64px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      font-family: var(--font-body);
+      background: var(--bg-muted);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =====================================================================
+       2. DESKTOP FRAME PREVIEW + FULL-WIDTH TOGGLE (Seamless on Android)
+       ===================================================================== */
+    .stage {
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      gap: 8px;
+    }
+
+    .desktop-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .desktop-bar button {
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-head);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .desktop-bar button.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .app-shell {
+      position: relative;
+      width: 100%;
+      max-width: 412px;
+      height: calc(100dvh - 60px);
+      max-height: 870px;
+      background: var(--bg-canvas);
+      border-radius: 26px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: max-width 0.25s ease, border-radius 0.25s ease;
+    }
+
+    body.full-width .app-shell {
+      max-width: 960px;
+      border-radius: 16px;
+    }
+
+    @media (max-width: 540px) {
+      body { background: var(--bg-canvas); }
+      .stage { padding: 0; gap: 0; }
+      .desktop-bar { display: none; }
+      .app-shell {
+        max-width: 100% !important;
+        height: 100dvh !important;
+        max-height: none !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+    }
+
+    /* =====================================================================
+       3. STICKY 56PX HEADER
+       ===================================================================== */
+    .app-header {
+      flex: 0 0 auto;
+      height: var(--header-h);
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 10px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 30;
+    }
+
+    .app-header.is-admin {
+      background: var(--primary);
+      border-bottom-color: rgba(255, 255, 255, 0.14);
+      color: #FFFFFF;
+    }
+
+    .brand-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      text-align: left;
+      min-width: 0;
+      padding: 2px 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-head);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .app-header.is-admin .brand-name { color: #FFFFFF; }
+
+    .brand-sub {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .app-header.is-admin .brand-sub { color: rgba(255, 255, 255, 0.8); }
+
+    .hdr-controls {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .app-header.is-admin .icon-btn {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.22);
+      color: #FFFFFF;
+    }
+
+    .lang-pill {
+      display: inline-flex;
+      background: var(--bg-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px;
+    }
+
+    .app-header.is-admin .lang-pill {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .lang-pill button {
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-head);
+      font-size: 10px;
+      font-weight: 800;
+      padding: 4px 7px;
+      min-height: 26px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .app-header.is-admin .lang-pill button { color: rgba(255, 255, 255, 0.82); }
+
+    .lang-pill button.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .app-header.is-admin .lang-pill button.active {
+      background: #FFFFFF;
+      color: var(--primary);
+    }
+
+    .mode-btn {
+      height: 34px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-family: var(--font-head);
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .app-header.is-admin .mode-btn {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.28);
+      color: #FFFFFF;
+    }
+
+    /* =====================================================================
+       4. MAIN SCROLL CONTAINER (Safe Area Aware)
+       ===================================================================== */
+    .app-main {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 14px calc(96px + var(--safe-bottom));
+      scroll-behavior: smooth;
+    }
+
+    .pane { display: none; animation: fadeUp 0.18s ease-out; }
+    .pane.active { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =====================================================================
+       5. 7 BUTTON STATES & LIGHTWEIGHT SPINNER
+       ===================================================================== */
+    .btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1.5px solid transparent;
+      font-family: var(--font-head);
+      font-size: 13.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      transition: transform 0.12s, background 0.15s, border-color 0.15s, opacity 0.15s;
+      text-decoration: none;
+    }
+
+    .btn:active:not(:disabled), .btn.is-pressed {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .btn-primary:hover:not(:disabled), .btn-primary.is-hover {
+      background: var(--primary-hover);
+    }
+
+    .btn-primary:active:not(:disabled), .btn-primary.is-pressed {
+      background: var(--primary-pressed);
+    }
+
+    .btn-outline {
+      background: var(--bg-surface);
+      color: var(--primary);
+      border-color: var(--primary);
+    }
+
+    [data-theme="dark"] .btn-outline {
+      color: var(--text);
+      border-color: var(--primary);
+    }
+
+    .btn-outline:hover:not(:disabled) { background: var(--primary-soft); }
+
+    .btn-subtle {
+      background: var(--bg-surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-subtle:hover:not(:disabled) { background: var(--bg-muted); }
+
+    .btn-accent {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .btn:disabled, .btn.is-disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .btn.is-loading {
+      opacity: 0.9;
+      cursor: wait;
+      pointer-events: none;
+    }
+
+    .btn.is-success {
+      background: var(--success) !important;
+      border-color: var(--success) !important;
+      color: #FFFFFF !important;
+    }
+
+    .btn.is-error {
+      background: var(--danger-soft) !important;
+      border-color: var(--danger) !important;
+      color: var(--danger) !important;
+      animation: btnShake 0.28s ease;
+    }
+
+    @keyframes btnShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    .btn-sm {
+      width: auto;
+      min-height: 36px;
+      padding: 0 11px;
+      font-size: 11.5px;
+      border-radius: 10px;
+    }
+
+    .btn-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spin-once { animation: spin 0.65s linear infinite; }
+
+    /* =====================================================================
+       6. TYPOGRAPHY, CARDS, BADGES & NOTICES
+       ===================================================================== */
+    .eyebrow {
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .hero-title {
+      font-family: var(--font-head);
+      font-size: 27px;
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .hero-title em {
+      color: var(--accent);
+      font-style: italic;
+    }
+
+    .hero-sub {
+      font-size: 13.5px;
+      line-height: 1.48;
+      color: var(--text-2);
+      margin-bottom: 14px;
+    }
+
+    .page-title {
+      font-family: var(--font-head);
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      margin-bottom: 3px;
+    }
+
+    .page-sub {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--text-2);
+      margin-bottom: 12px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 16px 0 8px;
+    }
+
+    .sec-title {
+      font-family: var(--font-head);
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+
+    .badge-primary { background: var(--primary-soft); color: var(--primary); }
+    [data-theme="dark"] .badge-primary { color: var(--success); }
+    .badge-accent { background: var(--accent-soft); color: var(--accent); }
+    .badge-success { background: var(--success-soft); color: var(--success); }
+    .badge-warning { background: var(--warning-soft); color: var(--warning); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); }
+    .badge-info { background: var(--info-soft); color: var(--info); }
+    .badge-solid { background: var(--primary); color: var(--primary-fg); }
+
+    .notice {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      padding: 11px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.44;
+      margin-bottom: 12px;
+      border: 1px solid transparent;
+    }
+
+    .notice-info { background: var(--info-soft); color: var(--info); border-color: rgba(30, 58, 95, 0.16); }
+    .notice-warn { background: var(--warning-soft); color: var(--warning); border-color: rgba(180, 83, 9, 0.2); }
+    .notice-ok { background: var(--success-soft); color: var(--success); border-color: rgba(21, 128, 61, 0.2); }
+    .notice-preview {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: rgba(200, 109, 59, 0.25);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 7px 10px;
+    }
+
+    /* =====================================================================
+       7. FORMS & INPUTS (16px font prevents Android auto-zoom)
+       ===================================================================== */
+    .label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+
+    .input, .select, .textarea {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text);
+      padding: 0 12px;
+      font-family: var(--font-body);
+      font-size: 16px;
+      font-weight: 500;
+      outline: none;
+    }
+
+    .textarea { min-height: 76px; padding: 10px 12px; resize: vertical; }
+    .input.mono { font-family: var(--font-mono); font-weight: 600; }
+
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    .input.invalid {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-prefix {
+      position: absolute;
+      left: 12px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .input-suffix {
+      position: absolute;
+      right: 10px;
+      font-family: var(--font-head);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 4px 8px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    [data-theme="dark"] .input-suffix { color: var(--success); }
+
+    .has-prefix { padding-left: 54px; }
+    .has-suffix { padding-right: 76px; }
+
+    .err-msg {
+      min-height: 15px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--danger);
+      margin: 3px 0 9px;
+    }
+
+    .token-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .token-card {
+      min-height: 54px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .token-card.selected {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .token-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--primary-soft);
+      border: 1px solid var(--border);
+      color: var(--primary);
+      font-family: var(--font-head);
+      font-size: 11px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    [data-theme="dark"] .token-avatar { color: var(--success); }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-canvas);
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+
+    .switch-row span { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .switch-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
+
+    /* =====================================================================
+       8. LISTS, ACCORDION, STEPS, TRACKER & CHAT
+       ===================================================================== */
+    .list-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    .list-row {
+      width: 100%;
+      border: none;
+      background: transparent;
+      border-bottom: 1px solid var(--border);
+      padding: 11px 13px;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .list-row:last-child { border-bottom: none; }
+    .list-row:active { background: var(--bg-muted); }
+
+    .steps-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .step-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 6px;
+      text-align: center;
+    }
+
+    .step-circle {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 5px;
+    }
+
+    .faq-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 7px;
+      overflow: hidden;
+    }
+
+    .faq-btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 12px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-head);
+      font-size: 12.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .faq-body {
+      display: none;
+      padding: 8px 12px 12px;
+      font-size: 12px;
+      line-height: 1.48;
+      color: var(--text-2);
+      border-top: 1px solid var(--border);
+    }
+
+    .faq-card.open .faq-body { display: block; }
+
+    .site-footer {
+      margin-top: 18px;
+      padding: 16px 14px;
+      border-radius: 16px;
+      background: #0F3D2E;
+      color: #FFFFFF;
+      text-align: center;
+    }
+
+    .site-footer p { font-size: 11px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); margin-top: 8px; }
+
+    .wa-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      font-family: var(--font-head);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0;
+    }
+
+    .kv-box {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      text-align: left;
+    }
+
+    .kv-k { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); }
+    .kv-v { font-size: 12.5px; font-weight: 700; color: var(--text); margin-top: 2px; word-break: break-word; }
+
+    .progress-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin: 10px 0 4px;
+    }
+
+    .progress-seg { height: 6px; border-radius: 999px; background: var(--border); }
+    .progress-seg.done { background: var(--primary); }
+    [data-theme="dark"] .progress-seg.done { background: var(--success); }
+    .progress-seg.active { background: var(--accent); }
+
+    .progress-lbls {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      font-size: 9px;
+      font-weight: 700;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .chat-log {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 290px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .bubble {
+      max-width: 88%;
+      padding: 9px 11px;
+      border-radius: 14px;
+      font-size: 12.5px;
+      line-height: 1.42;
+      word-wrap: break-word;
+    }
+
+    .bubble-admin {
+      align-self: flex-start;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .bubble-customer {
+      align-self: flex-end;
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-bottom-right-radius: 4px;
+    }
+
+    .bubble-system {
+      align-self: center;
+      max-width: 96%;
+      background: var(--success-soft);
+      color: var(--success);
+      border: 1px solid rgba(21, 128, 61, 0.22);
+      font-size: 11px;
+      font-weight: 700;
+      text-align: center;
+      border-radius: 10px;
+    }
+
+    .bubble-who {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      opacity: 0.72;
+      margin-bottom: 2px;
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* =====================================================================
+       9. ADMIN KPI, CHIPS, SEGMENTED TOGGLE, FAB
+       ===================================================================== */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .kpi-tile {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .kpi-tile.buy { background: var(--primary-soft); }
+    .kpi-tile.sell { background: var(--accent-soft); }
+    .kpi-lbl { font-size: 10px; font-weight: 700; color: var(--text-2); }
+    .kpi-num { font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--text); margin-top: 2px; }
+
+    .chip-strip {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin-bottom: 10px;
+      padding-bottom: 2px;
+    }
+
+    .chip-strip::-webkit-scrollbar { display: none; }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-2);
+      font-family: var(--font-head);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 0 11px;
+      min-height: 34px;
+      border-radius: 999px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .chip.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--bg-muted);
+      padding: 3px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+    }
+
+    .segmented button {
+      border: none;
+      background: transparent;
+      color: var(--text-2);
+      font-family: var(--font-head);
+      font-size: 12.5px;
+      font-weight: 700;
+      min-height: 38px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    .segmented button.active {
+      background: var(--bg-surface);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .order-card-2 {
+      width: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .order-card-2:active { background: var(--bg-muted); }
+
+    .toggle-pill {
+      min-height: 32px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-muted);
+      color: var(--text-muted);
+      font-family: var(--font-head);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toggle-pill.on {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: rgba(21, 128, 61, 0.25);
+    }
+
+    .fab {
+      position: absolute;
+      right: 14px;
+      bottom: calc(78px + var(--safe-bottom));
+      height: 46px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: none;
+      background: var(--primary);
+      color: var(--primary-fg);
+      font-family: var(--font-head);
+      font-size: 13px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+      cursor: pointer;
+      z-index: 25;
+    }
+
+    .fab.visible { display: inline-flex; }
+
+    /* =====================================================================
+       10. FIXED BOTTOM NAVIGATION (Safe Area Aware)
+       ===================================================================== */
+    .bottom-nav {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--nav-h) + var(--safe-bottom));
+      padding-bottom: var(--safe-bottom);
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      z-index: 30;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-head);
+      font-size: 10.5px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      cursor: pointer;
+      min-height: 56px;
+    }
+
+    .nav-pill {
+      width: 44px;
+      height: 26px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .nav-btn.active { color: var(--primary); }
+    [data-theme="dark"] .nav-btn.active { color: var(--success); }
+    .nav-btn.active .nav-pill { background: var(--primary-soft); }
+
+    .nav-count {
+      position: absolute;
+      top: -2px;
+      right: 4px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid var(--bg-surface);
+    }
+
+    /* =====================================================================
+       11. BOTTOM SHEET MODAL (Flex-column sticky header/footer + safe area)
+       ===================================================================== */
+    .sheet-backdrop {
+      position: absolute;
+      inset: 0;
+      background: var(--overlay);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 50;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .sheet {
+      width: 100%;
+      max-height: 88dvh;
+      background: var(--bg-surface);
+      border-radius: 22px 22px 0 0;
+      display: flex;
+      flex-direction: column;
+      transform: translateY(100%);
+      transition: transform 0.25s cubic-bezier(0.2, 0.85, 0.25, 1);
+      overflow: hidden;
+    }
+
+    .sheet-backdrop.open .sheet { transform: translateY(0); }
+
+    .sheet-hdr {
+      flex: 0 0 auto;
+      padding: 8px 14px 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sheet-handle {
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--border);
+      margin: 0 auto 8px;
+    }
+
+    .sheet-hdr-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sheet-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 16px;
+    }
+
+    .sheet-ftr {
+      flex: 0 0 auto;
+      padding: 10px 16px calc(16px + var(--safe-bottom));
+      border-top: 1px solid var(--border);
+      background: var(--bg-surface);
+    }
+
+    /* =====================================================================
+       12. TOAST (Safe Area Aware — never covers footer buttons)
+       ===================================================================== */
+    .toast {
+      position: absolute;
+      left: 50%;
+      bottom: calc(76px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(10px);
+      background: var(--text);
+      color: var(--bg-surface);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 9px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s, transform 0.18s;
+      z-index: 60;
+      white-space: nowrap;
+      max-width: 90%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <!-- Subtle desktop width switcher (auto-hidden on Android <= 540px) -->
+    <div class="desktop-bar">
+      <span>Preview:</span>
+      <button id="btnPhoneWidth" class="active" onclick="setDesktopWidth(false)">Mobile (412px)</button>
+      <button id="btnFullWidth" onclick="setDesktopWidth(true)">Full Width</button>
+    </div>
+
+    <div class="app-shell">
+      <!-- STICKY 56PX HEADER -->
+      <header class="app-header" id="appHeader">
+        <button class="brand-btn" onclick="onBrandTap()" aria-label="MAMAN HAIDAR Home">
+          <span id="hdrLogo"></span>
+          <span>
+            <span class="brand-name" style="display:block;">MAMAN HAIDAR</span>
+            <span class="brand-sub" id="hdrSub" style="display:block;">Digital Asset OTC</span>
+          </span>
+        </button>
+
+        <div class="hdr-controls">
+          <button class="icon-btn" id="btnRefresh" onclick="handleRefresh()" aria-label="Refresh" style="display:none;">
+            <svg id="refreshSvg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <div class="lang-pill" aria-label="Language">
+            <button id="langEnBtn" class="active" onclick="setLang('en')">EN</button>
+            <button id="langHaBtn" onclick="setLang('ha')">HA</button>
+          </div>
+          <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" aria-label="Toggle dark mode"></button>
+          <!-- REMOVE IN PRODUCTION: Mount Admin behind real /admin route & authentication -->
+          <button class="mode-btn" id="modeBtn" onclick="toggleMode()">Preview: Admin</button>
+        </div>
+      </header>
+
+      <!-- MAIN SCROLLABLE WORKSPACE -->
+      <main class="app-main" id="appMain">
+        <section id="pane-home" class="pane active"></section>
+        <section id="pane-buy" class="pane"></section>
+        <section id="pane-sell" class="pane"></section>
+        <section id="pane-track" class="pane"></section>
+        <section id="pane-adm-overview" class="pane"></section>
+        <section id="pane-adm-orders" class="pane"></section>
+        <section id="pane-adm-rates" class="pane"></section>
+        <section id="pane-adm-setup" class="pane"></section>
+      </main>
+
+      <!-- FLOATING ACTION BUTTON (Rates Tab Only) -->
+      <button class="fab" id="ratesFab" onclick="openAssetSheet(null)">+ <span id="fabText">Add</span></button>
+
+      <!-- FIXED BOTTOM NAVIGATION -->
+      <nav class="bottom-nav" id="bottomNav" aria-label="Primary Navigation"></nav>
+
+      <!-- TOAST -->
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+      <!-- REUSABLE BOTTOM SHEET MODAL -->
+      <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target.id==='sheetBackdrop')closeSheet()">
+        <div class="sheet" role="dialog" aria-modal="true">
+          <div class="sheet-hdr">
+            <div class="sheet-handle"></div>
+            <div class="sheet-hdr-row">
+              <div style="min-width:0;">
+                <div id="sheetTitle" style="font-family:var(--font-head);font-size:15.5px;font-weight:800;"></div>
+                <div id="sheetSub" style="font-size:11px;color:var(--text-muted);margin-top:1px;"></div>
+              </div>
+              <button class="icon-btn" onclick="closeSheet()" aria-label="Close">×</button>
+            </div>
+          </div>
+          <div class="sheet-body" id="sheetBody"></div>
+          <div class="sheet-ftr" id="sheetFooter"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       1. PRODUCTION API ADAPTER LAYER
+       Swap PREVIEW_MODE to false and point API_BASE_URL to your Render API.
+       UI components only call MH_API.* methods and never touch fetch() directly.
+       ===================================================================== */
+    const MH_CONFIG = {
+      API_BASE_URL: "https://YOUR-RENDER-API.onrender.com",
+      WHATSAPP_NUMBER: "", // Set e.g. "+2348012345678" to show public WhatsApp link
+      PREVIEW_MODE: true
+    };
+
+    const MH_API = {
+      async _req(path, options = {}) {
+        const res = await fetch(`${MH_CONFIG.API_BASE_URL}${path}`, {
+          headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+          ...options
+        });
+        if (!res.ok) throw new Error(`API ${res.status}`);
+        return res.json();
+      },
+      /** @returns {Promise<Array<{id,symbol,name,sellRate,askBeforeSending,published}>>} */
+      async getPublicAssets() {
+        return MH_CONFIG.PREVIEW_MODE ? state.assets.filter(a => a.published) : this._req("/api/public/assets");
+      },
+      /** @param {{type:'BUY'|'SELL', token:string, qty:number, whatsapp:string}} payload */
+      async createOrder(payload) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/orders", { method: "POST", body: JSON.stringify(payload) });
+        const id = genOrderId();
+        const asset = state.assets.find(a => a.symbol === payload.token);
+        const lockedRate = payload.type === "SELL" && asset ? asset.sellRate : null;
+        const order = {
+          id, ...payload, status: "SUBMITTED",
+          lockedUnitRate: lockedRate,
+          lockedTotal: lockedRate !== null ? lockedRate * payload.qty : null,
+          pendingCounterRate: null,
+          createdAt: nowLabel(),
+          instructions: null,
+          customerRef: "",
+          profitRecorded: 0,
+          isSample: true,
+          messages: [{ sender: "admin", text: payload.type === "BUY"
+            ? `BUY request received for ${payload.qty} ${payload.token}. Admin will send your private quote here.`
+            : `SELL request received for ${payload.qty} ${payload.token}. Do not send crypto until wallet instructions are unlocked.` }]
+        };
+        state.orders.unshift(order);
+        return order;
+      },
+      /** @param {string} orderId @param {string} whatsapp */
+      async trackOrder(orderId, whatsapp) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/orders/track?id=${encodeURIComponent(orderId)}&whatsapp=${encodeURIComponent(whatsapp)}`);
+        const cleanWa = whatsapp.replace(/\D/g, "");
+        return state.orders.find(o => o.id.toUpperCase() === orderId.trim().toUpperCase() && o.whatsapp.replace(/\D/g, "").endsWith(cleanWa.slice(-9))) || null;
+      },
+      async sendChatMessage(orderId, text, sender = "customer") {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/orders/${orderId}/messages`, { method: "POST", body: JSON.stringify({ text, sender }) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o) o.messages.push({ sender, text });
+        return o;
+      },
+      async submitCounterOffer(orderId, unitRate) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/orders/${orderId}/counter`, { method: "POST", body: JSON.stringify({ unitRate }) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o) {
+          o.pendingCounterRate = unitRate;
+          o.status = "NEGOTIATING";
+          o.messages.push({ sender: "customer", text: `Counter offer: ${fmtNaira(unitRate)} / unit. Total: ${fmtNaira(unitRate * o.qty)}` });
+        }
+        return o;
+      },
+      async acceptOffer(orderId) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/orders/${orderId}/accept`, { method: "POST" });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o && o.lockedUnitRate) {
+          o.lockedTotal = o.lockedUnitRate * o.qty;
+          o.pendingCounterRate = null;
+          o.status = "PRICE_AGREED";
+          o.messages.push({ sender: "system", text: `PRICE_AGREED at ${fmtNaira(o.lockedUnitRate)}/unit (${fmtNaira(o.lockedTotal)}). Not COMPLETED yet.` });
+        }
+        return o;
+      },
+      async submitReference(orderId, refText) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/orders/${orderId}/reference`, { method: "POST", body: JSON.stringify({ refText }) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o) {
+          o.customerRef = refText;
+          o.status = "VERIFYING";
+          o.messages.push({ sender: "customer", text: `Submitted reference: ${refText}` });
+        }
+        return o;
+      },
+      async adminListOrders() { return MH_CONFIG.PREVIEW_MODE ? state.orders : this._req("/api/admin/orders"); },
+      async adminSendQuote(orderId, unitRate, note = "") {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/admin/orders/${orderId}/quote`, { method: "POST", body: JSON.stringify({ unitRate, note }) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o) {
+          o.lockedUnitRate = unitRate;
+          o.lockedTotal = unitRate * o.qty;
+          o.pendingCounterRate = null;
+          o.status = "NEGOTIATING";
+          o.messages.push({ sender: "admin", text: `Official offer: ${fmtNaira(unitRate)} / unit. Total: ${fmtNaira(o.lockedTotal)}${note ? " — " + note : ""}` });
+        }
+        return o;
+      },
+      async adminAcceptCounter(orderId) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/admin/orders/${orderId}/accept-counter`, { method: "POST" });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o && o.pendingCounterRate) {
+          o.lockedUnitRate = o.pendingCounterRate;
+          o.lockedTotal = o.pendingCounterRate * o.qty;
+          o.pendingCounterRate = null;
+          o.status = "PRICE_AGREED";
+          o.messages.push({ sender: "system", text: `Both parties agreed: ${fmtNaira(o.lockedUnitRate)}/unit (${fmtNaira(o.lockedTotal)}).` });
+        }
+        return o;
+      },
+      async adminUnlockInstructions(orderId, targetId) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/admin/orders/${orderId}/instructions`, { method: "POST", body: JSON.stringify({ targetId }) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (!o) return null;
+        if (o.type === "BUY") {
+          const b = state.banks.find(x => x.id === targetId);
+          if (b) {
+            o.instructions = { kind: "BANK", title: b.bankName, line1: b.accountName, line2: b.accountNumber };
+            o.status = "INSTRUCTIONS_SENT";
+            o.messages.push({ sender: "system", text: `Bank instructions unlocked for this order.` });
+          }
+        } else {
+          const w = state.wallets.find(x => x.id === targetId);
+          if (w) {
+            o.instructions = { kind: "WALLET", title: `${w.token} — ${w.label}`, line1: w.address, line2: "" };
+            o.status = "INSTRUCTIONS_SENT";
+            o.messages.push({ sender: "system", text: `Wallet instructions unlocked for this order.` });
+          }
+        }
+        return o;
+      },
+      async adminCompleteOrder(orderId, payload) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/admin/orders/${orderId}/complete`, { method: "POST", body: JSON.stringify(payload) });
+        const o = state.orders.find(x => x.id === orderId);
+        if (o) {
+          o.status = "COMPLETED";
+          o.profitRecorded = Number(payload.profit || 0);
+          o.messages.push({ sender: "system", text: `External verification passed. Order COMPLETED.` });
+        }
+        return o;
+      },
+      async adminSaveAsset(asset) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/admin/assets", { method: "POST", body: JSON.stringify(asset) });
+        const idx = state.assets.findIndex(a => a.symbol === asset.symbol);
+        if (idx >= 0) state.assets[idx] = { ...state.assets[idx], ...asset };
+        else state.assets.push({ id: "a-" + Date.now(), ...asset });
+        return state.assets;
+      },
+      async adminToggleAsset(id, field, val) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req(`/api/admin/assets/${id}`, { method: "PATCH", body: JSON.stringify({ [field]: val }) });
+        const a = state.assets.find(x => x.id === id);
+        if (a) a[field] = val;
+        return a;
+      },
+      async adminSaveWallet(wallet) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/admin/wallets", { method: "POST", body: JSON.stringify(wallet) });
+        state.wallets.push({ id: "w-" + Date.now(), ...wallet });
+        return state.wallets;
+      },
+      async adminSaveBank(bank) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/admin/banks", { method: "POST", body: JSON.stringify(bank) });
+        state.banks.push({ id: "b-" + Date.now(), ...bank });
+        return state.banks;
+      },
+      async adminGetReports() {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/admin/reports");
+        const done = state.orders.filter(o => o.status === "COMPLETED");
+        return {
+          count: done.length,
+          volume: done.reduce((s, o) => s + Number(o.lockedTotal || 0), 0),
+          profit: done.reduce((s, o) => s + Number(o.profitRecorded || 0), 0),
+          rows: done
+        };
+      },
+      async adminSaveConfig(cfg) {
+        if (!MH_CONFIG.PREVIEW_MODE) return this._req("/api/admin/config", { method: "PATCH", body: JSON.stringify(cfg) });
+        MH_CONFIG.WHATSAPP_NUMBER = cfg.whatsappNumber;
+        return MH_CONFIG;
+      }
+    };
+
+    /* =====================================================================
+       2. COMPLETE I18N DICTIONARY (EN / HA — zero mixed text)
+       ===================================================================== */
+    const I18N = {
+      en: {
+        subCustomer: "Digital Asset OTC", subAdmin: "Admin Desk",
+        previewAdmin: "Preview: Admin", previewCustomer: "Customer",
+        navHome: "Home", navBuy: "BUY", navSell: "SELL", navTrack: "Track",
+        admOverview: "Overview", admOrders: "Orders", admRates: "Rates", admSetup: "Setup",
+        eyebrow: "DIGITAL ASSET OTC",
+        heroTitle: "Buy & Sell Crypto With <em>Clarity.</em>",
+        heroSub: "Guest checkout with private BUY quotes, published SELL rates, and live order chat.",
+        buyCrypto: "Buy Crypto →", sellCrypto: "SELL Crypto →", trackOrder: "Track Order →",
+        ratesTitle: "Published SELL Rates",
+        ratesTag: "Admin Managed · No public BUY prices",
+        askChat: "Ask in Chat", askBefore: "Ask Before Sending", perUnit: "/ unit",
+        howTitle: "How It Works", step1: "Submit Request", step2: "Agree in Chat", step3: "Verify & Complete",
+        faqTitle: "Common Questions",
+        riskText: "Digital-asset transactions carry market and settlement risk and are subject to confirmation. No returns are guaranteed.",
+        buyTitle: "BUY Crypto", buySub: "Private quotes are negotiated individually with admin inside your Order Chat.",
+        sellTitle: "SELL Crypto", sellSub: "Review published SELL rates or submit a request for tokens without a set rate.",
+        selectToken: "Select Token", privateQuote: "Private Quote", quantity: "Quantity", whatsapp: "WhatsApp Number",
+        buyNote: "BUY rates are private. Admin will send your custom quote in Order Chat.",
+        estPayout: "Estimated Payout", estSub: "Subject to admin confirmation in Order Chat.",
+        askNotice: "Admin will send the price for this token in Order Chat after you submit. You can proceed now.",
+        noSendWarn: "Do not send any crypto yet. Wait for admin wallet instructions inside Order Chat.",
+        requestBuy: "Request BUY →", submitSell: "Submit SELL Request →",
+        placingOrder: "Placing Order...", confirmingWallet: "Confirming Wallet...",
+        verifyingPayment: "Verifying Payment...", updatingOrder: "Updating Order...",
+        copy: "Copy", copied: "Copied", openChat: "Open Order Chat →", waSupport: "WhatsApp Support",
+        trackTitle: "Track & Order Chat", trackSub: "Enter your Order ID and matching WhatsApp number to open your order.",
+        loadOrder: "Load Order", notFound: "No order matches that Order ID and WhatsApp number.",
+        lockedPrice: "Locked Price Snapshot", awaitingQuote: "Awaiting Quote",
+        lockedNote: "Market rate changes do not affect this order.",
+        gateLocked: "Wallet & bank details remain hidden until admin approves this stage.",
+        refNotice: "Customer receipt is not proof of payment; admin verifies funds externally.",
+        submitRef: "Submit Reference", refPlaceholder: "Payment receipt or tx reference",
+        officialHistory: "Official History", acceptOffer: "Accept Offer", counterOffer: "Request Counter Offer",
+        send: "Send", chatPlaceholder: "Type message...",
+        today: "Today", total: "Total", done: "Done",
+        kpiNew: "New", kpiBuy: "Pending BUY", kpiSell: "Pending SELL",
+        actionReq: "Action Required", incoming: "Incoming Orders", manage: "Manage ›",
+        reportsTitle: "Reports & Profit", completedCount: "Completed", volume: "NGN Volume", profit: "Recorded Profit",
+        assetsSeg: "Assets", ratesSeg: "SELL Rates", published: "Published", hidden: "Hidden", edit: "Edit", add: "Add",
+        walletsTitle: "Receiving Wallets (SELL)", banksTitle: "Bank Accounts (BUY)",
+        addWallet: "+ Add Wallet", addBank: "+ Add Bank", waConfig: "WhatsApp Business Config",
+        statesTitle: "Button & Loading States", signOut: "Sign Out", resetData: "Reset Preview Data"
+      },
+      ha: {
+        subCustomer: "Kasuwancin Crypto OTC", subAdmin: "Teburin Admin",
+        previewAdmin: "Duba: Admin", previewCustomer: "Customer",
+        navHome: "Gida", navBuy: "SAYE", navSell: "SAYAR", navTrack: "Bincike",
+        admOverview: "Takaitawa", admOrders: "Oda", admRates: "Farashi", admSetup: "Saituna",
+        eyebrow: "DIGITAL ASSET OTC",
+        heroTitle: "Sayi ko Sayar da Crypto Cikin <em>Tsabta.</em>",
+        heroSub: "Yin oda ba tare da account ba, farashin BUY na sirri, farashin SELL a fili, da chat kai tsaye.",
+        buyCrypto: "SAYI Crypto →", sellCrypto: "SAYAR da Crypto →", trackOrder: "Duba Oda →",
+        ratesTitle: "Farashin SELL da Aka Wallafa",
+        ratesTag: "Admin ke Gudanarwa · Babu farashin BUY a fili",
+        askChat: "Tambaya a Chat", askBefore: "Tambaya Kafin Tura", perUnit: "/ guda",
+        howTitle: "Yadda Yake Aiki", step1: "Aika Bukata", step2: "Daidaita a Chat", step3: "Tabbatar & Kammala",
+        faqTitle: "Tambayoyin Jama'a",
+        riskText: "Hada-hadar crypto na dauke da hadari kuma tana bukatar tabbaci. Babu garantin riba.",
+        buyTitle: "SAYI Crypto", buySub: "Ana tattauna farashin BUY na sirri da admin a cikin Order Chat.",
+        sellTitle: "SAYAR da Crypto", sellSub: "Duba farashin SELL ko aika bukata ga token din da ba shi da farashi.",
+        selectToken: "Zabi Token", privateQuote: "Farashin Sirri", quantity: "Adadi", whatsapp: "Lambar WhatsApp",
+        buyNote: "Farashin BUY na sirri ne. Admin zai turo maka farashi a cikin Order Chat.",
+        estPayout: "Kiyasin Kudi", estSub: "Admin zai tabbatar a cikin Order Chat.",
+        askNotice: "Admin zai turo farashin wannan token a chat bayan ka aika. Za ka iya ci gaba yanzu.",
+        noSendWarn: "Kada ka tura crypto tukuna. Jira umarnin wallet daga admin a cikin Order Chat.",
+        requestBuy: "Aika Bukatar BUY →", submitSell: "Aika Bukatar SELL →",
+        placingOrder: "Ana Tura Oda...", confirmingWallet: "Ana Tabbatar da Wallet...",
+        verifyingPayment: "Ana Tabbatar da Biya...", updatingOrder: "Ana Sabunta Oda...",
+        copy: "Kwafi", copied: "An kwafi", openChat: "Bude Order Chat →", waSupport: "Taimakon WhatsApp",
+        trackTitle: "Duba Oda & Chat", trackSub: "Saka lambar oda da lambar WhatsApp da suka dace.",
+        loadOrder: "Duba Oda", notFound: "Babu odar da ta dace da wadannan bayanai.",
+        lockedPrice: "Farashin da Aka Kulle", awaitingQuote: "Jiran Farashi",
+        lockedNote: "Canjin farashin kasuwa ba zai shafi wannan oda ba.",
+        gateLocked: "Bayanan wallet da banki a boye suke har sai admin ya amince da wannan mataki.",
+        refNotice: "Receipt din customer ba hujjar biya ba ce; admin zai tantance a waje.",
+        submitRef: "Aika Lambar Shaida", refPlaceholder: "Lambar receipt ko tx reference",
+        officialHistory: "Tarihin Chat", acceptOffer: "Amince da Farashi", counterOffer: "Nemi Ragi / Farashi",
+        send: "Aika", chatPlaceholder: "Rubuta sako...",
+        today: "Yau", total: "Jimilla", done: "An Kammala",
+        kpiNew: "Sabbi", kpiBuy: "BUY Jiran", kpiSell: "SELL Jiran",
+        actionReq: "Ana Bukatar Aiki", incoming: "Sababbin Oda", manage: "Sarrafa ›",
+        reportsTitle: "Rahoto & Riba", completedCount: "An Kammala", volume: "Jimillar NGN", profit: "Ribar da Aka Rubuta",
+        assetsSeg: "Kadarori", ratesSeg: "Farashin SELL", published: "A Filin", hidden: "A Boye", edit: "Gyara", add: "Kara",
+        walletsTitle: "Wallet na Karba (SELL)", banksTitle: "Asusun Banki (BUY)",
+        addWallet: "+ Kara Wallet", addBank: "+ Kara Banki", waConfig: "Saitin WhatsApp",
+        statesTitle: "Yanayin Maballai & Loading", signOut: "Fita", resetData: "Sake Saita Misali"
+      }
+    };
+
+    const FAQS = [
+      { q: { en: "Are BUY prices public?", ha: "Shin farashin BUY yana a fili?" }, a: { en: "No. BUY prices are private and negotiated individually with admin inside Order Chat.", ha: "A'a. Farashin BUY na sirri ne kuma ana tattauna shi da admin a cikin Order Chat." } },
+      { q: { en: "When can I send crypto?", ha: "Yaushe zan tura crypto?" }, a: { en: "Only after admin approves PRICE_AGREED and unlocks your order-specific wallet instructions.", ha: "Sai bayan admin ya amince da farashi (PRICE_AGREED) ya kuma bude umarnin wallet na odarka." } },
+      { q: { en: "Does a receipt confirm my payment?", ha: "Shin receipt yana tabbatar da biya?" }, a: { en: "No. Admin verifies actual bank transfers and crypto receipts externally before marking COMPLETED.", ha: "A'a. Admin zai tantance ainihin shigowar kudi ko crypto a waje kafin a kammala oda." } },
+      { q: { en: "How do I track my order?", ha: "Ta yaya zan duba odata?" }, a: { en: "Go to Track and enter both your Order ID and the WhatsApp number used for the request.", ha: "Je shafin Bincike ka saka lambar oda da lambar WhatsApp da ka yi amfani da ita." } }
+    ];
+
+    /* =====================================================================
+       3. STATE & PREVIEW SEED DATA
+       // PREVIEW_ONLY — REMOVE WHEN PREVIEW_MODE = false
+       ===================================================================== */
+    function makeSeedState() {
+      return {
+        theme: "light",
+        lang: "en",
+        mode: "customer", // customer | admin
+        cTab: "home",
+        aTab: "adm-overview",
+        orderFilter: "all",
+        orderSearch: "",
+        ratesSeg: "assets",
+        buyToken: "PI", buyQty: "100", buyWA: "", buyCreated: null,
+        sellToken: "USDT", sellQty: "100", sellWA: "", sellCreated: null,
+        lookupId: "MH-2026-00125", lookupWA: "+2348011112222",
+        activeOrderId: null,
+        counterOpen: false, counterVal: "85",
+        assets: [
+          { id: "a1", symbol: "PI", name: "Pi Network", sellRate: null, askBeforeSending: true, published: true },
+          { id: "a2", symbol: "SIDRA", name: "Sidra Chain", sellRate: null, askBeforeSending: true, published: true },
+          { id: "a3", symbol: "USDT", name: "Tether", sellRate: 1470, askBeforeSending: false, published: true },
+          { id: "a4", symbol: "RUBI", name: "Rubi", sellRate: 21, askBeforeSending: false, published: true },
+          { id: "a5", symbol: "MEC", name: "MEC Token", sellRate: 13500, askBeforeSending: false, published: true }
+        ],
+        orders: [
+          {
+            id: "MH-2026-00125", type: "BUY", token: "PI", qty: 100, whatsapp: "+2348011112222",
+            status: "NEGOTIATING", lockedUnitRate: 90, lockedTotal: 9000, pendingCounterRate: null,
+            createdAt: "Today, 14:12", instructions: null, customerRef: "", profitRecorded: 0, isSample: true,
+            messages: [{ sender: "admin", text: "Your offer for 100 PI is ₦90 per unit. Total: ₦9,000" }]
+          }
+        ],
+        wallets: [{ id: "w1", label: "Primary Deposit Wallet", token: "USDT", address: "SAMPLE-WALLET-REPLACE-IN-PROD" }],
+        banks: [{ id: "b1", bankName: "Sample Bank", accountName: "MAMAN HAIDAR OTC", accountNumber: "0000000000" }]
+      };
+    }
+
+    let state = makeSeedState();
+
+    /* =====================================================================
+       4. HELPERS & BESPOKE INTERLOCKING "MH" GEOMETRIC MONOGRAM SVG
+       ===================================================================== */
+    function mhLogoSVG(size = 32, darkCircle = true) {
+      const bg = darkCircle ? "#0F3D2E" : "rgba(255,255,255,0.14)";
+      const stroke = darkCircle ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.38)";
+      return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" fill="none" aria-hidden="true" style="flex-shrink:0;">
+        <circle cx="24" cy="24" r="22" fill="${bg}" stroke="${stroke}" stroke-width="1.6"/>
+        <path d="M10 33V15L20 25.5L30 15V33" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="square" stroke-linejoin="miter"/>
+        <line x1="38" y1="15" x2="38" y2="33" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="square"/>
+        <line x1="29.5" y1="24" x2="38.5" y2="24" stroke="#E08B5A" stroke-width="3.6" stroke-linecap="square"/>
+      </svg>`;
+    }
+
+    function t(k) { return I18N[state.lang][k] || I18N.en[k] || k; }
+    function fmtNaira(n) { return "₦" + Number(n || 0).toLocaleString("en-NG", { maximumFractionDigits: 2 }); }
+    function nowLabel() { const d = new Date(); return `Today, ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; }
+    function genOrderId() {
+      const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "";
+      for (let i = 0; i < 6; i++) s += c[Math.floor(Math.random() * c.length)];
+      return `MH-2026-${s}`;
+    }
+
+    let toastT;
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function copyText(val) {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(val).catch(() => {});
+      toast(`${t("copied")}: ${val}`);
+    }
+
+    function statusBadge(s) {
+      if (s === "SUBMITTED") return `<span class="badge badge-info">SUBMITTED</span>`;
+      if (s === "NEGOTIATING") return `<span class="badge badge-warning">NEGOTIATING</span>`;
+      if (s === "PRICE_AGREED") return `<span class="badge badge-success">PRICE_AGREED</span>`;
+      if (s === "INSTRUCTIONS_SENT" || s === "VERIFYING") return `<span class="badge badge-accent">${s === "VERIFYING" ? "VERIFYING" : "INSTRUCTIONS"}</span>`;
+      return `<span class="badge badge-solid">COMPLETED</span>`;
+    }
+
+    function stageIdx(s) {
+      return { SUBMITTED: 1, NEGOTIATING: 2, PRICE_AGREED: 3, INSTRUCTIONS_SENT: 4, VERIFYING: 4, COMPLETED: 5 }[s] || 1;
+    }
+
+    function setDesktopWidth(full) {
+      document.body.classList.toggle("full-width", full);
+      document.getElementById("btnPhoneWidth").classList.toggle("active", !full);
+      document.getElementById("btnFullWidth").classList.toggle("active", full);
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", state.theme);
+      renderHeader();
+    }
+
+    function setLang(l) { state.lang = l; renderAll(); }
+    function toggleMode() { state.mode = state.mode === "customer" ? "admin" : "customer"; document.getElementById("appMain").scrollTop = 0; renderAll(); }
+    function onBrandTap() { if (state.mode === "customer") goCTab("home"); else goATab("adm-overview"); }
+    function goCTab(tab, sellTok) { state.mode = "customer"; state.cTab = tab; if (tab === "sell" && sellTok) { state.sellToken = sellTok; state.sellCreated = null; } document.getElementById("appMain").scrollTop = 0; renderAll(); }
+    function goATab(tab, filter) { state.mode = "admin"; state.aTab = tab; if (filter) state.orderFilter = filter; document.getElementById("appMain").scrollTop = 0; renderAll(); }
+
+    function handleRefresh() {
+      const svg = document.getElementById("refreshSvg");
+      svg.classList.add("spin-once");
+      setTimeout(() => { svg.classList.remove("spin-once"); renderAll(); toast("Refreshed"); }, 600);
+    }
+
+    /* =====================================================================
+       5. RENDER SHELL, HEADER & BOTTOM NAV
+       ===================================================================== */
+    function renderHeader() {
+      const hdr = document.getElementById("appHeader");
+      hdr.classList.toggle("is-admin", state.mode === "admin");
+      document.getElementById("hdrLogo").innerHTML = mhLogoSVG(30, state.mode !== "admin");
+      document.getElementById("hdrSub").textContent = state.mode === "admin" ? t("subAdmin") : t("subCustomer");
+      document.getElementById("btnRefresh").style.display = state.mode === "admin" ? "inline-flex" : "none";
+      document.getElementById("langEnBtn").classList.toggle("active", state.lang === "en");
+      document.getElementById("langHaBtn").classList.toggle("active", state.lang === "ha");
+      document.getElementById("modeBtn").textContent = state.mode === "admin" ? t("previewCustomer") : t("previewAdmin");
+      document.getElementById("themeBtn").innerHTML = state.theme === "light"
+        ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`
+        : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById("bottomNav");
+      const actionCount = state.orders.filter(o => o.status !== "COMPLETED").length;
+      if (state.mode === "customer") {
+        nav.innerHTML = `
+          <button class="nav-btn ${state.cTab==='home'?'active':''}" onclick="goCTab('home')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><span>${t("navHome")}</span></button>
+          <button class="nav-btn ${state.cTab==='buy'?'active':''}" onclick="goCTab('buy')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></span><span>${t("navBuy")}</span></button>
+          <button class="nav-btn ${state.cTab==='sell'?'active':''}" onclick="goCTab('sell')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg></span><span>${t("navSell")}</span></button>
+          <button class="nav-btn ${state.cTab==='track'?'active':''}" onclick="goCTab('track')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span>${t("navTrack")}</span></button>
+        `;
+      } else {
+        nav.innerHTML = `
+          <button class="nav-btn ${state.aTab==='adm-overview'?'active':''}" onclick="goATab('adm-overview')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span><span>${t("admOverview")}</span></button>
+          <button class="nav-btn ${state.aTab==='adm-orders'?'active':''}" onclick="goATab('adm-orders')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>${actionCount?`<span class="nav-count">${actionCount}</span>`:""}</span><span>${t("admOrders")}</span></button>
+          <button class="nav-btn ${state.aTab==='adm-rates'?'active':''}" onclick="goATab('adm-rates')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span><span>${t("admRates")}</span></button>
+          <button class="nav-btn ${state.aTab==='adm-setup'?'active':''}" onclick="goATab('adm-setup')"><span class="nav-pill"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span><span>${t("admSetup")}</span></button>
+        `;
+      }
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderBottomNav();
+      document.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+      const id = state.mode === "customer" ? `pane-${state.cTab}` : `pane-${state.aTab}`;
+      document.getElementById(id).classList.add("active");
+      document.getElementById("ratesFab").classList.toggle("visible", state.mode === "admin" && state.aTab === "adm-rates");
+      document.getElementById("fabText").textContent = t("add");
+
+      if (state.mode === "customer") {
+        if (state.cTab === "home") renderHome();
+        if (state.cTab === "buy") renderBuy();
+        if (state.cTab === "sell") renderSell();
+        if (state.cTab === "track") renderTrack();
+      } else {
+        if (state.aTab === "adm-overview") renderAdminOverview();
+        if (state.aTab === "adm-orders") renderAdminOrders();
+        if (state.aTab === "adm-rates") renderAdminRates();
+        if (state.aTab === "adm-setup") renderAdminSetup();
+      }
+    }
+
+    /* =====================================================================
+       6. CUSTOMER VIEWS
+       ===================================================================== */
+    function renderHome() {
+      const pub = state.assets.filter(a => a.published);
+      const waBtn = MH_CONFIG.WHATSAPP_NUMBER
+        ? `<a class="wa-pill" href="https://wa.me/${MH_CONFIG.WHATSAPP_NUMBER.replace(/\D/g,'')}" target="_blank" rel="noopener">${t("waSupport")}</a>`
+        : "";
+      document.getElementById("pane-home").innerHTML = `
+        <div style="padding:4px 0 8px;">
+          <div class="eyebrow">${t("eyebrow")}</div>
+          <h1 class="hero-title">${t("heroTitle")}</h1>
+          <p class="hero-sub">${t("heroSub")}</p>
+          <div class="btn-grid-2">
+            <button class="btn btn-primary" onclick="goCTab('buy')">${t("buyCrypto")}</button>
+            <button class="btn btn-outline" onclick="goCTab('sell')">${t("sellCrypto")}</button>
+          </div>
+          <button class="btn btn-subtle" style="margin-top:8px;min-height:42px;" onclick="goCTab('track')">${t("trackOrder")}</button>
+        </div>
+
+        <div class="sec-head"><h2 class="sec-title">${t("ratesTitle")}</h2></div>
+        <div style="margin-bottom:8px;"><span class="badge badge-accent">${t("ratesTag")}${MH_CONFIG.PREVIEW_MODE ? " · Sample" : ""}</span></div>
+        <div class="list-box">
+          ${pub.map(a => `
+            <button class="list-row" onclick="goCTab('sell','${a.symbol}')">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="token-avatar">${a.symbol.slice(0,2)}</div>
+                <div><div style="font-family:var(--font-head);font-size:13.5px;font-weight:800;">${a.symbol}</div><div style="font-size:11px;color:var(--text-muted);">${a.name}</div></div>
+              </div>
+              <div style="text-align:right;flex-shrink:0;">
+                ${a.sellRate !== null
+                  ? `<div class="mono" style="font-size:13.5px;font-weight:700;color:var(--primary);">${fmtNaira(a.sellRate)}</div><div style="font-size:10px;color:var(--text-muted);">${t("perUnit")}</div>`
+                  : `<span class="badge badge-warning">${a.askBeforeSending ? t("askBefore") : t("askChat")}</span>`}
+              </div>
+            </button>
+          `).join("")}
+        </div>
+
+        <div class="sec-head"><h2 class="sec-title">${t("howTitle")}</h2></div>
+        <div class="steps-3">
+          <div class="step-card"><div class="step-circle">1</div><div style="font-family:var(--font-head);font-size:11px;font-weight:700;">${t("step1")}</div></div>
+          <div class="step-card"><div class="step-circle">2</div><div style="font-family:var(--font-head);font-size:11px;font-weight:700;">${t("step2")}</div></div>
+          <div class="step-card"><div class="step-circle">3</div><div style="font-family:var(--font-head);font-size:11px;font-weight:700;">${t("step3")}</div></div>
+        </div>
+
+        <div class="sec-head"><h2 class="sec-title">${t("faqTitle")}</h2></div>
+        ${FAQS.map((f, i) => `
+          <div class="faq-card" id="faq-${i}">
+            <button class="faq-btn" onclick="document.getElementById('faq-${i}').classList.toggle('open')"><span>${f.q[state.lang]}</span><span>+</span></button>
+            <div class="faq-body">${f.a[state.lang]}</div>
+          </div>
+        `).join("")}
+
+        <footer class="site-footer">
+          <div style="display:inline-flex;align-items:center;gap:8px;">${mhLogoSVG(26, false)}<span style="font-family:var(--font-head);font-size:13px;font-weight:800;">MAMAN HAIDAR</span></div>
+          <div>${waBtn}</div>
+          <div style="margin-top:10px;font-size:11px;color:rgba(255,255,255,0.75);display:flex;justify-content:center;gap:12px;">
+            <button onclick="openLegal('Privacy Policy')" style="border:none;background:none;color:inherit;text-decoration:underline;cursor:pointer;">Privacy Policy</button>
+            <span>•</span>
+            <button onclick="openLegal('Terms of Service')" style="border:none;background:none;color:inherit;text-decoration:underline;cursor:pointer;">Terms</button>
+          </div>
+          <p>${t("riskText")}</p>
+        </footer>
+      `;
+    }
+
+    function openLegal(title) {
+      openSheet(title, "MAMAN HAIDAR Digital Asset OTC", `<p style="font-size:12.5px;line-height:1.55;color:var(--text-2);">${t("riskText")} Personal WhatsApp numbers and order details are used solely to verify and complete your OTC order.</p>`, `<button class="btn btn-primary" onclick="closeSheet()">OK</button>`);
+    }
+
+    function renderBuy() {
+      const el = document.getElementById("pane-buy");
+      if (state.buyCreated) { el.innerHTML = renderCreatedCard(state.buyCreated, "BUY"); return; }
+      const pub = state.assets.filter(a => a.published);
+      el.innerHTML = `
+        <h1 class="page-title">${t("buyTitle")}</h1>
+        <p class="page-sub">${t("buySub")}</p>
+        <div class="card">
+          <label class="label">${t("selectToken")}</label>
+          <div class="token-grid">
+            ${pub.map(a => `
+              <button class="token-card ${state.buyToken===a.symbol?'selected':''}" onclick="state.buyToken='${a.symbol}';renderBuy();">
+                <div><div style="font-family:var(--font-head);font-size:13px;font-weight:800;">${a.symbol}</div><div style="font-size:10px;color:var(--text-muted);">${t("privateQuote")}</div></div>
+                <div class="token-avatar" style="width:28px;height:28px;font-size:10px;">${a.symbol.slice(0,2)}</div>
+              </button>
+            `).join("")}
+          </div>
+          <label class="label" for="buyQty">${t("quantity")}</label>
+          <div class="input-wrap"><input class="input mono has-suffix" id="buyQty" inputmode="decimal" value="${state.buyQty}" oninput="state.buyQty=this.value" /><span class="input-suffix">${state.buyToken}</span></div>
+          <div class="err-msg" id="errBuyQty"></div>
+          <div class="notice notice-info"><span>${t("buyNote")}</span></div>
+          <label class="label" for="buyWA">${t("whatsapp")}</label>
+          <div class="input-wrap"><span class="input-prefix">+234</span><input class="input mono has-prefix" id="buyWA" type="tel" value="${state.buyWA}" oninput="state.buyWA=this.value" placeholder="801 234 5678" /></div>
+          <div class="err-msg" id="errBuyWA"></div>
+          <button class="btn btn-primary" id="btnBuySubmit" onclick="submitOrder('BUY')">${t("requestBuy")}</button>
+        </div>
+      `;
+    }
+
+    function renderSell() {
+      const el = document.getElementById("pane-sell");
+      if (state.sellCreated) { el.innerHTML = renderCreatedCard(state.sellCreated, "SELL"); return; }
+      const pub = state.assets.filter(a => a.published);
+      const sel = state.assets.find(a => a.symbol === state.sellToken) || pub[0];
+      const q = parseFloat(state.sellQty) || 0;
+      el.innerHTML = `
+        <h1 class="page-title">${t("sellTitle")}</h1>
+        <p class="page-sub">${t("sellSub")}</p>
+        <div class="card">
+          <label class="label">${t("selectToken")}</label>
+          <div class="token-grid">
+            ${pub.map(a => `
+              <button class="token-card ${state.sellToken===a.symbol?'selected':''}" onclick="state.sellToken='${a.symbol}';renderSell();">
+                <div><div style="font-family:var(--font-head);font-size:13px;font-weight:800;">${a.symbol}</div><div style="font-size:10px;color:var(--text-muted);">${a.sellRate!==null?fmtNaira(a.sellRate):t("askBefore")}</div></div>
+                <div class="token-avatar" style="width:28px;height:28px;font-size:10px;">${a.symbol.slice(0,2)}</div>
+              </button>
+            `).join("")}
+          </div>
+          <label class="label" for="sellQty">${t("quantity")}</label>
+          <div class="input-wrap"><input class="input mono has-suffix" id="sellQty" inputmode="decimal" value="${state.sellQty}" oninput="state.sellQty=this.value;updateSellBox();" /><span class="input-suffix">${sel.symbol}</span></div>
+          <div class="err-msg" id="errSellQty"></div>
+
+          <div id="sellEstBox">
+            ${sel.sellRate !== null
+              ? `<div class="notice notice-ok" style="flex-direction:column;gap:2px;"><span style="font-size:10.5px;font-weight:800;text-transform:uppercase;">${t("estPayout")}</span><span class="mono" style="font-size:22px;font-weight:700;" id="sellEstVal">${fmtNaira(q * sel.sellRate)}</span><span style="font-size:11px;opacity:0.85;" id="sellEstMath">${q} × ${fmtNaira(sel.sellRate)} · ${t("estSub")}</span></div>`
+              : `<div class="notice notice-warn" style="flex-direction:column;gap:2px;"><span style="font-size:11px;font-weight:800;text-transform:uppercase;">${t("askBefore")}</span><span>${t("askNotice")}</span></div>`}
+          </div>
+
+          <div class="notice notice-warn"><span>${t("noSendWarn")}</span></div>
+          <label class="label" for="sellWA">${t("whatsapp")}</label>
+          <div class="input-wrap"><span class="input-prefix">+234</span><input class="input mono has-prefix" id="sellWA" type="tel" value="${state.sellWA}" oninput="state.sellWA=this.value" placeholder="801 234 5678" /></div>
+          <div class="err-msg" id="errSellWA"></div>
+          <button class="btn btn-primary" id="btnSellSubmit" onclick="submitOrder('SELL')">${t("submitSell")}</button>
+        </div>
+      `;
+    }
+
+    function updateSellBox() {
+      const sel = state.assets.find(a => a.symbol === state.sellToken);
+      if (!sel || sel.sellRate === null) return;
+      const q = parseFloat(state.sellQty) || 0;
+      const v = document.getElementById("sellEstVal"), m = document.getElementById("sellEstMath");
+      if (v) v.textContent = fmtNaira(q * sel.sellRate);
+      if (m) m.textContent = `${q} × ${fmtNaira(sel.sellRate)} · ${t("estSub")}`;
+    }
+
+    async function submitOrder(type) {
+      const isBuy = type === "BUY";
+      const qtyRaw = isBuy ? state.buyQty : state.sellQty;
+      const waRaw = (isBuy ? state.buyWA : state.sellWA).replace(/\D/g, "");
+      const qEl = document.getElementById(isBuy ? "buyQty" : "sellQty");
+      const wEl = document.getElementById(isBuy ? "buyWA" : "sellWA");
+      const qErr = document.getElementById(isBuy ? "errBuyQty" : "errSellQty");
+      const wErr = document.getElementById(isBuy ? "errBuyWA" : "errSellWA");
+      const btn = document.getElementById(isBuy ? "btnBuySubmit" : "btnSellSubmit");
+
+      let ok = true;
+      if (!parseFloat(qtyRaw) || parseFloat(qtyRaw) <= 0) { qEl.classList.add("invalid"); qErr.textContent = "Enter quantity > 0"; ok = false; }
+      else { qEl.classList.remove("invalid"); qErr.textContent = ""; }
+      if (waRaw.length < 9) { wEl.classList.add("invalid"); wErr.textContent = "Enter valid WhatsApp number"; ok = false; }
+      else { wEl.classList.remove("invalid"); wErr.textContent = ""; }
+      if (!ok) return;
+
+      btn.classList.add("is-loading");
+      btn.innerHTML = `<span class="spinner"></span> ${t("placingOrder")}`;
+      setTimeout(async () => {
+        const order = await MH_API.createOrder({ type, token: isBuy ? state.buyToken : state.sellToken, qty: parseFloat(qtyRaw), whatsapp: "+234" + waRaw });
+        if (isBuy) state.buyCreated = order; else state.sellCreated = order;
+        state.lookupId = order.id; state.lookupWA = order.whatsapp; state.activeOrderId = order.id;
+        document.getElementById("appMain").scrollTop = 0;
+        isBuy ? renderBuy() : renderSell();
+      }, 650);
+    }
+
+    function renderCreatedCard(order, type) {
+      const waFollow = MH_CONFIG.WHATSAPP_NUMBER
+        ? `<a class="btn btn-subtle" style="margin-top:8px;" href="https://wa.me/${MH_CONFIG.WHATSAPP_NUMBER.replace(/\D/g,'')}?text=${encodeURIComponent('Order '+order.id)}" target="_blank" rel="noopener">${t("waSupport")}</a>`
+        : "";
+      return `
+        <div class="card" style="text-align:center;padding:20px 14px;">
+          <div style="width:48px;height:48px;border-radius:50%;background:var(--success-soft);color:var(--success);display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;margin-bottom:8px;">✓</div>
+          <h2 style="font-family:var(--font-head);font-size:18px;font-weight:800;">${type} Request Created</h2>
+          <div style="background:var(--bg-muted);border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="text-align:left;"><div class="kv-k">ORDER ID</div><div class="mono" style="font-size:15px;font-weight:700;color:var(--primary);">${order.id}</div></div>
+            <button class="btn btn-outline btn-sm" onclick="copyText('${order.id}')">${t("copy")}</button>
+          </div>
+          <div class="kv-grid">
+            <div class="kv-box"><div class="kv-k">Type</div><div class="kv-v">${order.type}</div></div>
+            <div class="kv-box"><div class="kv-k">Status</div><div class="kv-v">${order.status}</div></div>
+            <div class="kv-box"><div class="kv-k">Token</div><div class="kv-v mono">${order.qty} ${order.token}</div></div>
+            <div class="kv-box"><div class="kv-k">WhatsApp</div><div class="kv-v mono" style="font-size:11px;">${order.whatsapp}</div></div>
+          </div>
+          <button class="btn btn-primary" onclick="state.activeOrderId='${order.id}';state.${type==='BUY'?'buyCreated':'sellCreated'}=null;goCTab('track');">${t("openChat")}</button>
+          ${waFollow}
+        </div>
+      `;
+    }
+
+    function renderTrack() {
+      const el = document.getElementById("pane-track");
+      const order = state.orders.find(o => o.id === state.activeOrderId);
+      const chips = MH_CONFIG.PREVIEW_MODE ? `
+        <div class="chip-strip" style="margin-top:8px;margin-bottom:0;">
+          ${state.orders.slice(0,4).map(o => `<button class="chip ${o.id===state.activeOrderId?'active':''}" onclick="state.lookupId='${o.id}';state.lookupWA='${o.whatsapp}';state.activeOrderId='${o.id}';renderTrack();">${o.id} (Sample)</button>`).join("")}
+        </div>` : "";
+
+      let body = `
+        <h1 class="page-title">${t("trackTitle")}</h1>
+        <p class="page-sub">${t("trackSub")}</p>
+        <div class="card">
+          <div class="btn-grid-2" style="gap:8px;margin-bottom:8px;">
+            <input class="input mono" id="lkId" style="font-size:13px;" value="${state.lookupId}" placeholder="MH-2026-..." />
+            <input class="input mono" id="lkWA" style="font-size:13px;" value="${state.lookupWA}" placeholder="+234..." />
+          </div>
+          <button class="btn btn-primary btn-sm" style="width:100%;" onclick="doLookup()">${t("loadOrder")}</button>
+          <div id="lkErr" class="err-msg" style="margin-bottom:0;"></div>
+          ${chips}
+        </div>
+      `;
+
+      if (order) {
+        const s = stageIdx(order.status);
+        const gateHtml = order.instructions
+          ? `<div class="card" style="border-color:var(--primary);">
+              <div class="eyebrow" style="color:var(--primary);">${order.instructions.kind === "BANK" ? "Assigned Bank Account" : "Assigned Wallet Address"}</div>
+              <div style="font-size:13px;font-weight:800;">${order.instructions.title}</div>
+              <div class="mono" style="font-size:12px;margin:4px 0;word-break:break-all;background:var(--bg-muted);padding:8px 10px;border-radius:10px;">${order.instructions.line1}${order.instructions.line2 ? " · " + order.instructions.line2 : ""}</div>
+              <button class="btn btn-outline btn-sm" onclick="copyText('${order.instructions.line2 || order.instructions.line1}')">${t("copy")}</button>
+              <div style="margin-top:10px;">
+                <input class="input mono" id="refInput" style="font-size:13px;" value="${order.customerRef}" placeholder="${t("refPlaceholder")}" />
+                <button class="btn btn-primary btn-sm" style="width:100%;margin-top:6px;" id="btnRef" onclick="sendCustomerRef('${order.id}')">${t("submitRef")}</button>
+                <div style="font-size:10.5px;color:var(--text-muted);margin-top:5px;">${t("refNotice")}</div>
+              </div>
+            </div>`
+          : `<div class="notice notice-info"><span>${t("gateLocked")}</span></div>`;
+
+        const negHtml = order.type === "BUY" && order.status === "NEGOTIATING" && order.lockedUnitRate && !order.pendingCounterRate
+          ? `<div class="card" style="background:var(--accent-soft);border-color:var(--accent);padding:11px;margin-bottom:8px;">
+              <div style="font-size:11px;font-weight:800;color:var(--accent);margin-bottom:6px;">Offer: ${fmtNaira(order.lockedUnitRate)} × ${order.qty} = ${fmtNaira(order.lockedTotal)}</div>
+              <div class="btn-grid-2">
+                <button class="btn btn-primary btn-sm" style="width:100%;" id="btnAccOff" onclick="doAcceptOffer('${order.id}')">${t("acceptOffer")}</button>
+                <button class="btn btn-outline btn-sm" style="width:100%;" onclick="state.counterOpen=!state.counterOpen;renderTrack();">${t("counterOffer")}</button>
+              </div>
+              ${state.counterOpen ? `
+                <div style="margin-top:8px;display:flex;gap:6px;">
+                  <input class="input mono" style="min-height:40px;font-size:14px;" id="cntIn" value="${state.counterVal}" oninput="state.counterVal=this.value;document.getElementById('cntMath').textContent='${order.qty} × '+fmtNaira(this.value)+' = '+fmtNaira((parseFloat(this.value)||0)*${order.qty})" />
+                  <button class="btn btn-accent btn-sm" style="min-height:40px;" onclick="doSendCounter('${order.id}')">${t("send")}</button>
+                </div>
+                <div id="cntMath" class="mono" style="font-size:11px;font-weight:700;color:var(--accent);margin-top:4px;">${order.qty} × ${fmtNaira(state.counterVal)} = ${fmtNaira((parseFloat(state.counterVal)||0)*order.qty)}</div>
+              ` : ""}
+            </div>` : "";
+
+        body += `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+              <div><div class="kv-k">ORDER ID</div><div class="mono" style="font-size:15px;font-weight:700;color:var(--primary);">${order.id}</div></div>
+              <div style="display:flex;gap:4px;">${statusBadge(order.status)}</div>
+            </div>
+            <div class="kv-grid">
+              <div class="kv-box"><div class="kv-k">Token & Qty</div><div class="kv-v mono">${order.qty} ${order.token}</div></div>
+              <div class="kv-box"><div class="kv-k">${t("lockedPrice")}</div><div class="kv-v mono" style="color:var(--primary);">${order.lockedTotal ? fmtNaira(order.lockedTotal) : t("awaitingQuote")}</div></div>
+            </div>
+            <div style="font-size:10.5px;color:var(--text-muted);">${t("lockedNote")}</div>
+            <div class="progress-bar">${[1,2,3,4,5].map(n=>`<div class="progress-seg ${n<s?'done':n===s?'active':''}"></div>`).join("")}</div>
+            <div class="progress-lbls"><span>Submit</span><span>Chat</span><span>Agreed</span><span>Verify</span><span>Done</span></div>
+          </div>
+          ${order.status === "PRICE_AGREED" ? `<div class="notice notice-warn"><span><strong>PRICE_AGREED</strong> does not mean COMPLETED. Wait for admin to unlock instructions and verify funds externally.</span></div>` : ""}
+          ${gateHtml}
+          <div class="card" style="padding:11px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><strong style="font-family:var(--font-head);font-size:13px;">Live Order Chat</strong><span class="badge badge-primary">${t("officialHistory")}</span></div>
+            <div class="chat-log" id="cChatLog">
+              ${order.messages.map(m => `<div class="bubble bubble-${m.sender}">${m.sender!=='system'?`<div class="bubble-who">${m.sender}</div>`:""}${m.text}</div>`).join("")}
+            </div>
+            ${negHtml}
+            <div class="chat-input-row">
+              <input class="input" id="cMsgIn" style="min-height:42px;border-radius:999px;font-size:14px;" placeholder="${t("chatPlaceholder")}" onkeydown="if(event.key==='Enter')sendCMsg('${order.id}')" />
+              <button class="btn btn-primary btn-sm" style="min-height:42px;border-radius:999px;" onclick="sendCMsg('${order.id}')">${t("send")}</button>
+            </div>
+          </div>
+        `;
+      }
+      el.innerHTML = body;
+      const log = document.getElementById("cChatLog");
+      if (log) log.scrollTop = log.scrollHeight;
+    }
+
+    async function doLookup() {
+      state.lookupId = document.getElementById("lkId").value.trim();
+      state.lookupWA = document.getElementById("lkWA").value.trim();
+      const found = await MH_API.trackOrder(state.lookupId, state.lookupWA);
+      if (found) { state.activeOrderId = found.id; renderTrack(); }
+      else { document.getElementById("lkErr").textContent = t("notFound"); }
+    }
+
+    async function doAcceptOffer(id) {
+      const b = document.getElementById("btnAccOff");
+      if (b) { b.classList.add("is-loading"); b.innerHTML = `<span class="spinner"></span> ${t("updatingOrder")}`; }
+      setTimeout(async () => { await MH_API.acceptOffer(id); renderTrack(); toast("PRICE_AGREED"); }, 500);
+    }
+
+    async function doSendCounter(id) {
+      const val = parseFloat(state.counterVal);
+      if (!val || val <= 0) return toast("Enter valid price");
+      await MH_API.submitCounterOffer(id, val);
+      state.counterOpen = false;
+      renderTrack(); toast("Counter offer sent");
+    }
+
+    async function sendCustomerRef(id) {
+      const ref = document.getElementById("refInput").value.trim();
+      if (!ref) return toast("Enter reference first");
+      const b = document.getElementById("btnRef");
+      b.classList.add("is-loading"); b.innerHTML = `<span class="spinner"></span> ${t("verifyingPayment")}`;
+      setTimeout(async () => { await MH_API.submitReference(id, ref); renderTrack(); toast("Reference submitted"); }, 550);
+    }
+
+    async function sendCMsg(id) {
+      const el = document.getElementById("cMsgIn");
+      if (!el.value.trim()) return;
+      await MH_API.sendChatMessage(id, el.value.trim(), "customer");
+      renderTrack();
+    }
+
+    /* =====================================================================
+       7. ADMIN DASHBOARD (Overview, Orders, Rates, Setup)
+       ===================================================================== */
+    function renderAdminOverview() {
+      const total = state.orders.length;
+      const done = state.orders.filter(o => o.status === "COMPLETED").length;
+      const nNew = state.orders.filter(o => o.status === "SUBMITTED").length;
+      const pBuy = state.orders.filter(o => o.type === "BUY" && o.status !== "COMPLETED").length;
+      const pSell = state.orders.filter(o => o.type === "SELL" && o.status !== "COMPLETED").length;
+      const profit = state.orders.filter(o => o.status === "COMPLETED").reduce((s, o) => s + Number(o.profitRecorded || 0), 0);
+      const needsAction = state.orders.filter(o => o.status !== "COMPLETED");
+
+      document.getElementById("pane-adm-overview").innerHTML = `
+        ${MH_CONFIG.PREVIEW_MODE ? `<div class="notice notice-preview">Preview Data — Connect Render API</div>` : ""}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:11.5px;color:var(--text-2);font-weight:700;">
+          <span>${t("today")} · ${total} ${t("total")} · ${done} ${t("done")}</span>
+        </div>
+        <div class="kpi-strip">
+          <button class="kpi-tile" onclick="goATab('adm-orders','new')"><div class="kpi-lbl">${t("kpiNew")}</div><div class="kpi-num">${nNew}</div></button>
+          <button class="kpi-tile buy" onclick="goATab('adm-orders','negotiating')"><div class="kpi-lbl">${t("kpiBuy")}</div><div class="kpi-num">${pBuy}</div></button>
+          <button class="kpi-tile sell" onclick="goATab('adm-orders','verify')"><div class="kpi-lbl">${t("kpiSell")}</div><div class="kpi-num">${pSell}</div></button>
+        </div>
+
+        ${needsAction.length ? `
+          <div class="sec-head"><h2 class="sec-title">${t("actionReq")}</h2><span class="badge badge-accent">${needsAction.length}</span></div>
+          ${needsAction.slice(0,2).map(o => `
+            <button class="order-card-2" style="border-left:4px solid var(--accent);" onclick="openOrderSheet('${o.id}')">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <span class="mono" style="font-size:13px;font-weight:700;"><span class="badge ${o.type==='BUY'?'badge-primary':'badge-accent'}">${o.type}</span> ${o.qty} ${o.token}</span>
+                ${statusBadge(o.status)}
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);"><span class="mono">${o.id}</span><span>${t("manage")}</span></div>
+            </button>
+          `).join("")}
+        ` : ""}
+
+        <div class="sec-head"><h2 class="sec-title">${t("incoming")}</h2></div>
+        ${state.orders.slice(0,5).map(o => `
+          <button class="order-card-2" onclick="openOrderSheet('${o.id}')">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <span class="mono" style="font-size:13px;font-weight:700;"><span class="badge ${o.type==='BUY'?'badge-primary':'badge-accent'}">${o.type}</span> ${o.qty} ${o.token}</span>
+              ${statusBadge(o.status)}
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);"><span class="mono">${o.id}</span><span>${o.createdAt} ›</span></div>
+          </button>
+        `).join("")}
+
+        <div class="card" style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;">
+          <div><div class="kv-k">${t("profit")}</div><div class="mono" style="font-size:18px;font-weight:700;color:var(--primary);">${fmtNaira(profit)}</div></div>
+          <button class="btn btn-subtle btn-sm" onclick="goATab('adm-setup')">${t("reportsTitle")} ›</button>
+        </div>
+      `;
+    }
+
+    function renderAdminOrders() {
+      const filters = [["all","All"],["new","New"],["negotiating","Negotiating"],["agreed","Agreed"],["verify","Verify"],["done","Done"]];
+      const q = state.orderSearch.trim().toLowerCase();
+      const list = state.orders.filter(o => {
+        if (state.orderFilter === "new" && o.status !== "SUBMITTED") return false;
+        if (state.orderFilter === "negotiating" && o.status !== "NEGOTIATING") return false;
+        if (state.orderFilter === "agreed" && o.status !== "PRICE_AGREED") return false;
+        if (state.orderFilter === "verify" && !["INSTRUCTIONS_SENT","VERIFYING"].includes(o.status)) return false;
+        if (state.orderFilter === "done" && o.status !== "COMPLETED") return false;
+        if (q && !`${o.id} ${o.token} ${o.whatsapp}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      document.getElementById("pane-adm-orders").innerHTML = `
+        <h1 class="page-title">${t("admOrders")}</h1>
+        <input class="input" style="margin:8px 0;font-size:14px;" placeholder="Search ID, token, WhatsApp..." value="${state.orderSearch}" oninput="state.orderSearch=this.value;renderAdminOrders();" />
+        <div class="chip-strip">${filters.map(([k,l])=>`<button class="chip ${state.orderFilter===k?'active':''}" onclick="state.orderFilter='${k}';renderAdminOrders();">${l}</button>`).join("")}</div>
+        ${list.map(o => `
+          <button class="order-card-2" onclick="openOrderSheet('${o.id}')">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="mono" style="font-size:13px;font-weight:700;"><span class="badge ${o.type==='BUY'?'badge-primary':'badge-accent'}">${o.type}</span> ${o.qty} ${o.token}</span>
+              ${statusBadge(o.status)}
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);"><span class="mono">${o.id}</span><span>${t("manage")}</span></div>
+          </button>
+        `).join("") || `<div class="card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">No matching orders.</div>`}
+      `;
+    }
+
+    function openOrderSheet(id) {
+      const o = state.orders.find(x => x.id === id);
+      if (!o) return;
+      const canUnlock = ["PRICE_AGREED","INSTRUCTIONS_SENT","VERIFYING","COMPLETED"].includes(o.status);
+      const canVerify = ["INSTRUCTIONS_SENT","VERIFYING"].includes(o.status);
+      const targets = o.type === "BUY"
+        ? state.banks.map(b => `<option value="${b.id}">${b.bankName} — ${b.accountNumber}</option>`).join("")
+        : state.wallets.map(w => `<option value="${w.id}">${w.token} — ${w.label}</option>`).join("");
+
+      openSheet(o.id, `${o.type} · ${o.qty} ${o.token} · ${o.whatsapp}`, `
+        <div class="kv-grid">
+          <div class="kv-box"><div class="kv-k">Status</div><div class="kv-v">${o.status}</div></div>
+          <div class="kv-box"><div class="kv-k">${t("lockedPrice")}</div><div class="kv-v mono">${o.lockedTotal ? fmtNaira(o.lockedTotal) : t("awaitingQuote")}</div></div>
+        </div>
+
+        <div class="chat-log" style="max-height:150px;">
+          ${o.messages.map(m => `<div class="bubble bubble-${m.sender}">${m.sender!=='system'?`<div class="bubble-who">${m.sender}</div>`:""}${m.text}</div>`).join("")}
+        </div>
+        <div class="chat-input-row" style="margin-bottom:12px;">
+          <input class="input" id="admMsgIn" style="min-height:38px;font-size:13px;" placeholder="Message customer..." />
+          <button class="btn btn-subtle btn-sm" onclick="admSendMsg('${o.id}')">${t("send")}</button>
+        </div>
+
+        <div class="card" style="padding:10px;background:var(--bg-canvas);">
+          <div class="label">1. Price Negotiation (₦ / ${o.token})</div>
+          ${o.pendingCounterRate ? `<button class="btn btn-accent btn-sm" style="width:100%;margin-bottom:6px;" onclick="admAcceptCounter('${o.id}')">Accept Counter: ${fmtNaira(o.pendingCounterRate)} (${fmtNaira(o.pendingCounterRate*o.qty)})</button>` : ""}
+          <div style="display:flex;gap:6px;">
+            <input class="input mono" id="admQRate" style="min-height:40px;font-size:14px;" value="${o.lockedUnitRate || ""}" placeholder="Unit rate ₦" />
+            <button class="btn btn-primary btn-sm" style="min-height:40px;" id="btnAdmQ" onclick="admSendQuote('${o.id}')">Send Quote</button>
+          </div>
+        </div>
+
+        <div class="card" style="padding:10px;background:var(--bg-canvas);opacity:${canUnlock?1:0.55};">
+          <div class="label">2. Stage-Gated Instructions ${canUnlock?"":"(Locked until PRICE_AGREED)"}</div>
+          <select class="select" id="admTarget" style="min-height:40px;font-size:13px;margin-bottom:6px;" ${canUnlock?"":"disabled"}>${targets}</select>
+          <button class="btn btn-outline btn-sm" style="width:100%;" id="btnAdmUnlock" ${canUnlock?"":"disabled"} onclick="admUnlock('${o.id}')">Unlock & Send Instructions</button>
+        </div>
+
+        <div class="card" style="padding:10px;background:var(--bg-canvas);opacity:${canVerify?1:0.55};">
+          <div class="label">3. External Verification Gate</div>
+          <label class="switch-row"><span>${o.type==='BUY'?'Bank payment verified externally':'Crypto received & verified externally'}</span><input type="checkbox" id="chkV1" ${canVerify?"":"disabled"} onchange="checkCompleteBtn()" /></label>
+          <label class="switch-row"><span>${o.type==='BUY'?'Token delivered to customer':'Naira payout sent externally'}</span><input type="checkbox" id="chkV2" ${canVerify?"":"disabled"} onchange="checkCompleteBtn()" /></label>
+          <input class="input mono" id="admProfit" style="min-height:40px;font-size:13px;margin-top:4px;" placeholder="Recorded Profit (₦ optional)" ${canVerify?"":"disabled"} />
+        </div>
+      `, `<button class="btn btn-primary" id="btnAdmComplete" disabled onclick="admComplete('${o.id}')">Mark COMPLETED</button>`);
+    }
+
+    function checkCompleteBtn() {
+      const b = document.getElementById("btnAdmComplete");
+      const c1 = document.getElementById("chkV1")?.checked;
+      const c2 = document.getElementById("chkV2")?.checked;
+      if (b) b.disabled = !(c1 && c2);
+    }
+
+    async function admSendMsg(id) {
+      const el = document.getElementById("admMsgIn"); if (!el.value.trim()) return;
+      await MH_API.sendChatMessage(id, el.value.trim(), "admin"); openOrderSheet(id);
+    }
+
+    async function admSendQuote(id) {
+      const r = parseFloat(document.getElementById("admQRate").value);
+      if (!r || r <= 0) return toast("Enter valid rate");
+      const b = document.getElementById("btnAdmQ"); b.classList.add("is-loading"); b.innerHTML = `<span class="spinner"></span> ${t("updatingOrder")}`;
+      setTimeout(async () => { await MH_API.adminSendQuote(id, r); openOrderSheet(id); renderAll(); toast("Quote sent"); }, 500);
+    }
+
+    async function admAcceptCounter(id) {
+      await MH_API.adminAcceptCounter(id); openOrderSheet(id); renderAll(); toast("PRICE_AGREED");
+    }
+
+    async function admUnlock(id) {
+      const tid = document.getElementById("admTarget").value;
+      const b = document.getElementById("btnAdmUnlock"); b.classList.add("is-loading"); b.innerHTML = `<span class="spinner"></span> ${t("confirmingWallet")}`;
+      setTimeout(async () => { await MH_API.adminUnlockInstructions(id, tid); openOrderSheet(id); renderAll(); toast("Instructions unlocked"); }, 550);
+    }
+
+    async function admComplete(id) {
+      const profit = parseFloat(document.getElementById("admProfit").value) || 0;
+      const b = document.getElementById("btnAdmComplete"); b.classList.add("is-loading"); b.innerHTML = `<span class="spinner"></span> ${t("verifyingPayment")}`;
+      setTimeout(async () => { await MH_API.adminCompleteOrder(id, { profit }); closeSheet(); renderAll(); toast("Order COMPLETED"); }, 600);
+    }
+
+    function renderAdminRates() {
+      document.getElementById("pane-adm-rates").innerHTML = `
+        <h1 class="page-title">${t("admRates")}</h1>
+        <p class="page-sub">Add Token → Enter SELL Price (optional) → Publish → Homepage Market.</p>
+        <div class="segmented">
+          <button class="${state.ratesSeg==='assets'?'active':''}" onclick="state.ratesSeg='assets';renderAdminRates();">${t("assetsSeg")}</button>
+          <button class="${state.ratesSeg==='rates'?'active':''}" onclick="state.ratesSeg='rates';renderAdminRates();">${t("ratesSeg")}</button>
+        </div>
+        <div class="list-box">
+          ${state.assets.map((a, i) => `
+            <div class="list-row" style="cursor:default;">
+              <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                <div class="token-avatar">${a.symbol.slice(0,2)}</div>
+                <div>
+                  <div style="font-family:var(--font-head);font-size:13.5px;font-weight:800;">${a.symbol}</div>
+                  <div class="mono" style="font-size:11px;color:var(--text-muted);">${a.sellRate !== null ? fmtNaira(a.sellRate) : t("askBefore")}</div>
+                </div>
+              </div>
+              <div style="display:flex;gap:5px;flex-shrink:0;">
+                <button class="toggle-pill ${a.published?'on':''}" onclick="toggleAssetPub('${a.id}', ${!a.published})">${a.published?t("published"):t("hidden")}</button>
+                <button class="toggle-pill" onclick="openAssetSheet(${i})">${t("edit")}</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    async function toggleAssetPub(id, val) { await MH_API.adminToggleAsset(id, "published", val); renderAdminRates(); toast("Updated"); }
+
+    function openAssetSheet(idx) {
+      const a = idx !== null ? state.assets[idx] : { symbol: "", name: "", sellRate: "", askBeforeSending: false, published: true };
+      openSheet(idx !== null ? `Edit ${a.symbol}` : "Add Token", "Updates Homepage & SELL tab immediately", `
+        <label class="label">Token Symbol *</label>
+        <input class="input mono" id="asSym" value="${a.symbol}" ${idx!==null?'readonly':''} placeholder="e.g. SOL" style="text-transform:uppercase;margin-bottom:10px;" />
+        <label class="label">Token Name *</label>
+        <input class="input" id="asName" value="${a.name}" placeholder="e.g. Solana" style="margin-bottom:10px;" />
+        <label class="label">SELL Rate (₦ optional — blank = Ask Before Sending)</label>
+        <input class="input mono" id="asRate" value="${a.sellRate ?? ''}" inputmode="decimal" placeholder="e.g. 25000" style="margin-bottom:10px;" />
+        <label class="switch-row"><span>Ask Before Sending</span><input type="checkbox" id="asAsk" ${a.askBeforeSending?'checked':''} /></label>
+        <label class="switch-row"><span>Publish to Homepage</span><input type="checkbox" id="asPub" ${a.published?'checked':''} /></label>
+      `, `<button class="btn btn-primary" onclick="saveAssetSheet()">Save Token</button>`);
+    }
+
+    async function saveAssetSheet() {
+      const symbol = document.getElementById("asSym").value.trim().toUpperCase();
+      const name = document.getElementById("asName").value.trim();
+      const raw = document.getElementById("asRate").value.trim();
+      if (!symbol || !name) return toast("Symbol and name required");
+      await MH_API.adminSaveAsset({ symbol, name, sellRate: raw === "" ? null : parseFloat(raw), askBeforeSending: document.getElementById("asAsk").checked, published: document.getElementById("asPub").checked });
+      closeSheet(); renderAdminRates(); toast(`${symbol} saved`);
+    }
+
+    async function renderAdminSetup() {
+      const rep = await MH_API.adminGetReports();
+      document.getElementById("pane-adm-setup").innerHTML = `
+        <h1 class="page-title">${t("admSetup")}</h1>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong style="font-size:13px;">${t("walletsTitle")}</strong><button class="btn btn-subtle btn-sm" onclick="openWalletSheet()">${t("addWallet")}</button></div>
+          ${state.wallets.map(w => `<div style="font-size:11.5px;padding:6px 0;border-top:1px solid var(--border);"><strong>${w.token}</strong> · ${w.label} <div class="mono" style="color:var(--text-muted);">${w.address}</div></div>`).join("")}
+        </div>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong style="font-size:13px;">${t("banksTitle")}</strong><button class="btn btn-subtle btn-sm" onclick="openBankSheet()">${t("addBank")}</button></div>
+          ${state.banks.map(b => `<div style="font-size:11.5px;padding:6px 0;border-top:1px solid var(--border);"><strong>${b.bankName}</strong> · ${b.accountName} <div class="mono" style="color:var(--text-muted);">${b.accountNumber}</div></div>`).join("")}
+        </div>
+        <div class="card">
+          <strong style="font-size:13px;">${t("reportsTitle")}</strong>
+          <div class="kv-grid">
+            <div class="kv-box"><div class="kv-k">${t("completedCount")}</div><div class="kv-v mono">${rep.count}</div></div>
+            <div class="kv-box"><div class="kv-k">${t("volume")}</div><div class="kv-v mono">${fmtNaira(rep.volume)}</div></div>
+          </div>
+          <div class="kv-box"><div class="kv-k">${t("profit")}</div><div class="kv-v mono" style="color:var(--primary);">${fmtNaira(rep.profit)}</div></div>
+        </div>
+        <div class="card">
+          <label class="label">${t("waConfig")}</label>
+          <div style="display:flex;gap:6px;">
+            <input class="input mono" id="cfgWA" style="min-height:40px;font-size:13px;" value="${MH_CONFIG.WHATSAPP_NUMBER}" placeholder="+2348012345678 (blank hides button)" />
+            <button class="btn btn-primary btn-sm" style="min-height:40px;" onclick="saveWACfg()">Save</button>
+          </div>
+        </div>
+        <div class="faq-card" id="faqStates">
+          <button class="faq-btn" onclick="document.getElementById('faqStates').classList.toggle('open')"><span>${t("statesTitle")}</span><span>+</span></button>
+          <div class="faq-body">
+            <div class="btn-grid-2" style="margin-bottom:8px;">
+              <button class="btn btn-primary btn-sm" style="width:100%;">Default</button>
+              <button class="btn btn-primary is-hover btn-sm" style="width:100%;">Hover</button>
+              <button class="btn btn-primary is-pressed btn-sm" style="width:100%;">Pressed</button>
+              <button class="btn btn-primary is-disabled btn-sm" style="width:100%;">Disabled</button>
+              <button class="btn is-success btn-sm" style="width:100%;">✓ Success</button>
+              <button class="btn is-error btn-sm" style="width:100%;">! Error</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <button class="btn btn-primary is-loading btn-sm" style="width:100%;"><span class="spinner"></span> ${t("placingOrder")}</button>
+              <button class="btn btn-primary is-loading btn-sm" style="width:100%;"><span class="spinner"></span> ${t("confirmingWallet")}</button>
+              <button class="btn btn-primary is-loading btn-sm" style="width:100%;"><span class="spinner"></span> ${t("verifyingPayment")}</button>
+              <button class="btn btn-subtle is-loading btn-sm" style="width:100%;"><span class="spinner"></span> ${t("updatingOrder")}</button>
+            </div>
+          </div>
+        </div>
+        ${MH_CONFIG.PREVIEW_MODE ? `<button class="btn btn-subtle" style="margin-top:8px;" onclick="state=makeSeedState();renderAll();toast('Preview reset');">${t("resetData")}</button>` : ""}
+        <button class="btn btn-danger" style="margin-top:8px;" onclick="state.mode='customer';renderAll();">${t("signOut")}</button>
+      `;
+    }
+
+    function openWalletSheet() {
+      openSheet("Add Receiving Wallet", "No network selector required", `
+        <label class="label">Label</label><input class="input" id="wlLbl" placeholder="e.g. Desk Wallet" style="margin-bottom:8px;" />
+        <label class="label">Token</label><select class="select" id="wlTok" style="margin-bottom:8px;">${state.assets.map(a=>`<option value="${a.symbol}">${a.symbol}</option>`).join("")}</select>
+        <label class="label">Address</label><input class="input mono" id="wlAddr" placeholder="Paste verified address" />
+      `, `<button class="btn btn-primary" onclick="saveWalletSheet()">Save Wallet</button>`);
+    }
+    async function saveWalletSheet() {
+      const label = document.getElementById("wlLbl").value.trim(), token = document.getElementById("wlTok").value, address = document.getElementById("wlAddr").value.trim();
+      if (!label || !address) return toast("Label and address required");
+      await MH_API.adminSaveWallet({ label, token, address }); closeSheet(); renderAdminSetup(); toast("Wallet added");
+    }
+
+    function openBankSheet() {
+      openSheet("Add Bank Account", "Unlocked only after PRICE_AGREED", `
+        <label class="label">Bank Name</label><input class="input" id="bkName" placeholder="Bank name" style="margin-bottom:8px;" />
+        <label class="label">Account Name</label><input class="input" id="bkAcct" placeholder="Account holder name" style="margin-bottom:8px;" />
+        <label class="label">Account Number</label><input class="input mono" id="bkNum" inputmode="numeric" placeholder="Digits only" />
+      `, `<button class="btn btn-primary" onclick="saveBankSheet()">Save Bank</button>`);
+    }
+    async function saveBankSheet() {
+      const bankName = document.getElementById("bkName").value.trim(), accountName = document.getElementById("bkAcct").value.trim(), accountNumber = document.getElementById("bkNum").value.trim();
+      if (!bankName || !accountName || !accountNumber) return toast("All fields required");
+      await MH_API.adminSaveBank({ bankName, accountName, accountNumber }); closeSheet(); renderAdminSetup(); toast("Bank added");
+    }
+
+    async function saveWACfg() {
+      await MH_API.adminSaveConfig({ whatsappNumber: document.getElementById("cfgWA").value.trim() });
+      toast("WhatsApp config updated");
+    }
+
+    function openSheet(title, sub, body, footer) {
+      document.getElementById("sheetTitle").textContent = title;
+      document.getElementById("sheetSub").textContent = sub;
+      document.getElementById("sheetBody").innerHTML = body;
+      document.getElementById("sheetFooter").innerHTML = footer;
+      document.getElementById("sheetBackdrop").classList.add("open");
+    }
+    function closeSheet() { document.getElementById("sheetBackdrop").classList.remove("open"); }
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+
+    renderAll();
+  </script>
+</body>
+</html>
