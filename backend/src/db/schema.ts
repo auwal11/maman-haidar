@@ -144,3 +144,11 @@ export const appSettings = pgTable('app_settings', {
   settingValue: text('setting_value').notNull(),
   updatedAt: updatedAt(),
 })
+
+export const adminPushSubscriptions = pgTable('admin_push_subscriptions', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+})

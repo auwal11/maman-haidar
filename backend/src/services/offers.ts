@@ -4,7 +4,7 @@ import { calculateNairaTotal } from './money.js'
 
 type OfferActor = 'ADMIN' | 'CUSTOMER'
 type QueryRows<Row> = { rows: Row[] }
-type LockedOrder = { id: string; quantity: string; status: string }
+type LockedOrder = { id: string; quantity: string; status: string; order_type: string; sell_rate_snapshot_ngn: string | null }
 type PendingOffer = { id: string; offered_by: OfferActor; unit_rate_ngn: string; total_ngn: string }
 
 export class OfferConflictError extends Error {
@@ -24,13 +24,16 @@ export async function acceptLatestPendingOffer(input: {
 
   return db.transaction(async (transaction) => {
     const lockedResult = await transaction.execute(sql`
-      SELECT id, quantity::text AS quantity, status
+      SELECT id, quantity::text AS quantity, status, order_type, sell_rate_snapshot_ngn::text AS sell_rate_snapshot_ngn
       FROM orders
       WHERE order_code = ${input.orderCode}
       FOR UPDATE
     `) as QueryRows<LockedOrder>
     const order = lockedResult.rows[0]
     if (!order) throw new OfferConflictError('Order not found')
+    if (order.order_type === 'SELL' && order.sell_rate_snapshot_ngn !== null) {
+      throw new OfferConflictError('Fixed-rate SELL orders use the locked market rate and cannot accept offers')
+    }
     if (['CANCELLED', 'COMPLETED', 'INSTRUCTIONS_ASSIGNED', 'INCOMING_VERIFIED'].includes(order.status)) {
       throw new OfferConflictError('Order can no longer accept a quote')
     }

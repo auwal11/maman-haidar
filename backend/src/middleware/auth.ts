@@ -61,7 +61,7 @@ export function setAuthCookies(response: Response, token: string, csrf: string, 
   response.cookie('mh_admin', token, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge })
   response.cookie('mh_csrf', csrf, { httpOnly: false, secure, sameSite: 'lax', path: '/', maxAge })
 }
-export function customerToken(orderCode: string) { return signToken({ sub: orderCode, orderCode, scope: 'customer' }, 15 * 60) }
+export function customerToken(orderCode: string) { return signToken({ sub: orderCode, orderCode, scope: 'customer' }, 7 * 24 * 60 * 60) }
 export function requireCustomer(request: Request, response: Response, next: NextFunction) {
   const claims = verifyToken(request.get('x-order-access-token'))
   if (!claims || claims.scope !== 'customer' || claims.orderCode !== request.params.orderCode) { response.status(401).json({ error: 'ORDER_ACCESS_REQUIRED' }); return }

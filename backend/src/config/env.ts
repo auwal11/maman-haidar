@@ -11,6 +11,11 @@ const envSchema = z.object({
   ADMIN_JWT_SECRET: z.string().min(32).optional(),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
   WHATSAPP_SUPPORT_NUMBER: z.string().optional(),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  TELEGRAM_CHAT_ID: z.string().optional(),
 })
 
 const parsed = envSchema.safeParse(process.env)

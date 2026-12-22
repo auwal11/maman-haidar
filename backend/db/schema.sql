@@ -156,6 +156,14 @@ CREATE TABLE IF NOT EXISTS app_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS admin_push_subscriptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  endpoint text NOT NULL UNIQUE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS orders_status_created_idx ON orders(status, created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_type_status_created_idx ON orders(order_type, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_whatsapp_code_idx ON orders(whatsapp_e164, order_code);

@@ -14,7 +14,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
   const symbol = `TST${suffix}`
   const email = `api-${suffix.toLowerCase()}@example.test`
   let orderCodes: string[] = []
-  let assetId = '', walletId = '', bankId = '', adminId = ''
+  let assetId = '', askAssetId = '', walletId = '', bankId = '', adminId = ''
+  const askSymbol = `ASK${suffix}`
   let previousSupportSetting: string | null = null
   let hadSupportSetting = false
   const server = app.listen(0)
@@ -34,13 +35,13 @@ test('admin and customer API security and transactional order flow', { timeout: 
   }
   const adminPost = (path: string, body: unknown, sendCsrf = true) => call(path, { method: 'POST', body, admin: true, csrf: sendCsrf })
   const customerPost = (path: string, body: unknown, token: string) => call(path, { method: 'POST', body, token })
-  const createOrder = async (type: 'BUY' | 'SELL') => {
-    const response = await call('/api/orders', { method: 'POST', body: { type, symbol, quantity: '2', whatsapp: '08012345678' } })
+  const createOrder = async (type: 'BUY' | 'SELL', orderSymbol = symbol) => {
+    const response = await call('/api/orders', { method: 'POST', body: { type, symbol: orderSymbol, quantity: '2', whatsapp: '08012345678' } })
     assert.equal(response.status, 201)
     const data = await response.json() as { order: { orderCode: string; sellRateSnapshotNgn: string | null; initialEstimatedTotalNgn: string | null }; accessToken: string }
     orderCodes.push(data.order.orderCode)
     assert.match(data.order.orderCode, /^MH-\d{4}-[A-F0-9]{8}$/)
-    if (type === 'SELL') {
+    if (type === 'SELL' && orderSymbol === symbol) {
       assert.equal(data.order.sellRateSnapshotNgn, '100.00')
       assert.equal(data.order.initialEstimatedTotalNgn, '200.00')
     } else {
@@ -53,6 +54,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const adminResult = await pool.query('INSERT INTO admins(email,password_hash,is_active) VALUES($1,$2,true) RETURNING id', [email, await bcrypt.hash('correct-test-password', 4)])
     adminId = adminResult.rows[0].id
     assetId = (await pool.query('INSERT INTO assets(symbol,name,is_active,sell_rate_ngn,sell_rate_published,homepage_market) VALUES($1,$2,true,100,true,true) RETURNING id', [symbol, 'API test asset'])).rows[0].id
+    askAssetId = (await pool.query('INSERT INTO assets(symbol,name,is_active,sell_rate_ngn,sell_rate_published,homepage_market) VALUES($1,$2,true,NULL,false,false) RETURNING id', [askSymbol, 'API ask-before-sending asset'])).rows[0].id
     walletId = (await pool.query('INSERT INTO wallets(token_symbol,label,address,is_active) VALUES($1,$2,$3,true) RETURNING id', [symbol, 'Test wallet', '0x-test-wallet'])).rows[0].id
     bankId = (await pool.query('INSERT INTO bank_accounts(bank_name,account_name,account_number,is_active) VALUES($1,$2,$3,true) RETURNING id', ['Test Bank', 'Test Beneficiary', '0000000000'])).rows[0].id
     const publicMarket = await (await call('/api/public/assets')).json() as any
@@ -60,6 +62,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
 
     assert.equal((await call('/api/admin/overview')).status, 401)
     assert.equal((await call('/api/admin/settings', { method: 'PATCH', body: { settings: { business_name: 'Blocked' } } })).status, 401)
+    assert.equal((await call('/api/admin/push/subscribe', { method: 'POST', body: {} })).status, 401)
+    assert.equal((await call('/api/admin/push/test', { method: 'POST', csrf: true })).status, 401)
     assert.equal((await call('/api/admin/auth/login', { method: 'POST', origin: 'https://attacker.invalid', body: { email, password: 'correct-test-password' } })).status, 403)
     const login = await call('/api/admin/auth/login', { method: 'POST', body: { email, password: 'correct-test-password' } })
     assert.equal(login.status, 200)
@@ -79,9 +83,20 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const invalidCsrf = await call('/api/admin/settings', { method: 'PATCH', body: { settings: { business_name: 'Blocked with invalid CSRF' } }, admin: true, csrf: 'invalid-csrf-token' })
     assert.equal(invalidCsrf.status, 403)
     assert.deepEqual(await invalidCsrf.json(), { error: 'CSRF_VALIDATION_FAILED' })
+    const subscribeWithoutCsrf = await call('/api/admin/push/subscribe', { method: 'POST', body: { endpoint: 'https://push.example.test/subscription', keys: { p256dh: 'abcdefghijklmnop', auth: 'abcdefgh' } }, admin: true })
+    assert.equal(subscribeWithoutCsrf.status, 403)
+    const testPushWithoutCsrf = await call('/api/admin/push/test', { method: 'POST', admin: true })
+    assert.equal(testPushWithoutCsrf.status, 403)
+    const deletePushWithoutCsrf = await call('/api/admin/push/subscribe', { method: 'DELETE', body: { endpoint: 'https://push.example.test/subscription' }, admin: true })
+    assert.equal(deletePushWithoutCsrf.status, 403)
+    const baselineResponse = await call('/api/admin/reports?range=all', { admin: true })
+    assert.equal(baselineResponse.status, 200)
+    const baselineTotals = await baselineResponse.json() as any
 
     const sell = await createOrder('SELL')
     const orderPath = `/api/customer/orders/${sell.order.orderCode}`
+    const tokenClaims = JSON.parse(Buffer.from(sell.accessToken.split('.')[1], 'base64url').toString()) as { exp: number }
+    assert.ok(tokenClaims.exp - Math.floor(Date.now() / 1000) >= 7 * 24 * 60 * 60 - 1)
     const beforeAssignment = await call(orderPath, { token: sell.accessToken })
     assert.equal(beforeAssignment.status, 200)
     assert.equal((await beforeAssignment.json() as any).order.instructions, null)
@@ -93,42 +108,65 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal(matched.status, 200)
     const lookupToken = (await matched.json() as { accessToken: string }).accessToken
     assert.ok(lookupToken)
-
-    const reference = await customerPost(`${orderPath}/messages`, { type: 'TRANSACTION_REFERENCE', body: 'REF-12345' }, lookupToken)
+    const fixedCustomerOffer = await customerPost(`${orderPath}/offers`, { unitRateNgn: '125' }, lookupToken)
+    assert.ok([400, 409].includes(fixedCustomerOffer.status))
+    assert.match((await fixedCustomerOffer.json() as any).error, /fixed-rate SELL.*locked market rate/i)
+    const fixedAdminOffer = await adminPost(`/api/admin/orders/${sell.order.orderCode}/offers`, { unitRateNgn: '125' })
+    assert.ok([400, 409].includes(fixedAdminOffer.status))
+    assert.match((await fixedAdminOffer.json() as any).error, /fixed-rate SELL.*locked market rate/i)
+    const fixedAccept = await customerPost(`${orderPath}/accept-offer`, { offerId: randomUUID() }, lookupToken)
+    assert.ok([400, 409].includes(fixedAccept.status))
+    assert.match((await fixedAccept.json() as any).error, /fixed-rate SELL.*locked market rate/i)
+    const fixedAdminAccept = await adminPost(`/api/admin/orders/${sell.order.orderCode}/accept-offer`, { offerId: randomUUID() })
+    assert.ok([400, 409].includes(fixedAdminAccept.status))
+    assert.match((await fixedAdminAccept.json() as any).error, /fixed-rate SELL.*locked market rate/i)
+    const reference = await customerPost(`${orderPath}/messages`, { type: 'TRANSACTION_REFERENCE', body: 'Sent 1,000 SIDRA from my wallet' }, lookupToken)
     assert.equal(reference.status, 201)
     assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'NEW')
-    const firstCustomerOffer = await customerPost(`${orderPath}/offers`, { unitRateNgn: '125.50', totalNgn: '1' }, lookupToken)
-    assert.equal(firstCustomerOffer.status, 201)
-    const customerOffer = (await firstCustomerOffer.json() as any).offer
-    assert.equal(customerOffer.total_ngn, '251.00')
-    const adminOffer = await adminPost(`/api/admin/orders/${sell.order.orderCode}/offers`, { unitRateNgn: '130', note: 'admin quote' })
-    assert.equal(adminOffer.status, 201)
-    const customerView = await call(orderPath, { token: lookupToken })
-    const pendingOffer = (await customerView.json() as any).order.pendingOffer
-    assert.equal(pendingOffer.id, (await adminOffer.clone().json() as any).offer.id)
-    assert.equal(pendingOffer.unitRateNgn, '130.00')
-    assert.equal((await customerPost(`${orderPath}/accept-offer`, { offerId: customerOffer.id }, lookupToken)).status, 409)
-    const accepted = await customerPost(`${orderPath}/accept-offer`, { offerId: (await adminOffer.json() as any).offer.id }, lookupToken)
-    assert.equal(accepted.status, 200)
-    assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'PRICE_AGREED')
-    assert.equal((await customerPost(`${orderPath}/cancel`, {}, lookupToken)).status, 409)
-
     const assigned = await adminPost(`/api/admin/orders/${sell.order.orderCode}/assign-instructions`, { walletId })
     assert.equal(assigned.status, 200)
     const afterAssignment = await call(orderPath, { token: lookupToken })
-    assert.equal((await afterAssignment.json() as any).order.instructions.wallet.address, '0x-test-wallet')
+    const assignedOrder = (await afterAssignment.json() as any).order
+    assert.equal(assignedOrder.instructions.wallet.address, '0x-test-wallet')
+    assert.equal(assignedOrder.agreedUnitRateNgn, '100.00')
+    assert.equal(assignedOrder.agreedTotalNgn, '200.00')
     await assert.rejects(pool.query("UPDATE orders SET assigned_wallet_address_snapshot='tampered' WHERE order_code=$1", [sell.order.orderCode]))
     await assert.rejects(pool.query("UPDATE orders SET agreed_unit_rate_ngn=999 WHERE order_code=$1", [sell.order.orderCode]))
     await assert.rejects(pool.query("UPDATE orders SET sell_rate_snapshot_ngn=999 WHERE order_code=$1", [sell.order.orderCode]))
 
-    const fulfillment = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '250', realizedProfitNgn: '-12.34' })
+    const invalidNaira = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38.000' })
+    assert.equal(invalidNaira.status, 400)
+    assert.deepEqual(await invalidNaira.json(), { error: 'Enter a whole Naira amount or up to 2 decimal places (do not use \'.\' for thousands)' })
+    const legacyProfitInput = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38', realizedProfitNgn: '-12.34' })
+    assert.equal(legacyProfitInput.status, 400)
+    const fulfillment = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38' })
     assert.equal(fulfillment.status, 200)
     assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'INSTRUCTIONS_ASSIGNED')
     const verified = await adminPost(`/api/admin/orders/${sell.order.orderCode}/verify-incoming`, { verificationReference: 'ADMIN-VERIFIED-REF' })
     assert.equal(verified.status, 200)
     assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'COMPLETED')
+    const fixedDetails = await call(`/api/admin/orders/${sell.order.orderCode}`, { admin: true })
+    assert.equal(fixedDetails.status, 200)
+    assert.doesNotMatch(JSON.stringify(await fixedDetails.json()), /realized_profit_ngn|realizedProfitNgn/i)
+
+    const askSell = await createOrder('SELL', askSymbol)
+    assert.equal(askSell.order.sellRateSnapshotNgn, null)
+    const askPath = `/api/customer/orders/${askSell.order.orderCode}`
+    const askOfferResponse = await customerPost(`${askPath}/offers`, { unitRateNgn: '125.50' }, askSell.accessToken)
+    assert.equal(askOfferResponse.status, 201)
+    assert.equal((await askOfferResponse.json() as any).offer.total_ngn, '251.00')
+    const askInvalidRate = await customerPost(`${askPath}/offers`, { unitRateNgn: '38.000' }, askSell.accessToken)
+    assert.equal(askInvalidRate.status, 400)
+    assert.deepEqual(await askInvalidRate.json(), { error: 'Enter a whole Naira amount or up to 2 decimal places (do not use \'.\' for thousands)' })
+    const askAdminCounter = await adminPost(`/api/admin/orders/${askSell.order.orderCode}/offers`, { unitRateNgn: '130', note: 'admin quote' })
+    assert.equal(askAdminCounter.status, 201)
+    const askAccept = await customerPost(`${askPath}/accept-offer`, { offerId: (await askAdminCounter.json() as any).offer.id }, askSell.accessToken)
+    assert.equal(askAccept.status, 200)
+    assert.equal((await call(askPath, { token: askSell.accessToken }).then((r) => r.json()) as any).order.status, 'PRICE_AGREED')
+    assert.equal((await adminPost(`/api/admin/orders/${askSell.order.orderCode}/assign-instructions`, { walletId })).status, 200)
 
     const buy = await createOrder('BUY')
+    assert.equal((await call(`/api/customer/orders/${buy.order.orderCode}`, { token: sell.accessToken })).status, 401)
     const buyPath = `/api/customer/orders/${buy.order.orderCode}`
     const buyQuote = await adminPost(`/api/admin/orders/${buy.order.orderCode}/offers`, { unitRateNgn: '50' })
     assert.equal(buyQuote.status, 201)
@@ -137,7 +175,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/assign-instructions`, { bankAccountId: bankId })).status, 200)
     assert.equal((await call(buyPath, { token: buy.accessToken }).then((r) => r.json()) as any).order.instructions.bankAccount.accountNumber, '0000000000')
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/verify-incoming`, { verificationReference: 'BANK-VERIFIED-REF' })).status, 200)
-    assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99', realizedProfitNgn: '0.00' })).status, 200)
+    assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99' })).status, 200)
 
     const customerCancel = await createOrder('BUY')
     assert.equal((await customerPost(`/api/customer/orders/${customerCancel.order.orderCode}/cancel`, {}, customerCancel.accessToken)).status, 200)
@@ -148,10 +186,14 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const report = await call('/api/admin/reports?range=all', { admin: true })
     assert.equal(report.status, 200)
     const totals = await report.json() as any
-    assert.equal(Number(totals.buy_volume_ngn), 99)
-    assert.equal(Number(totals.sell_volume_ngn), 250)
-    assert.equal(totals.completed_count, 2)
-    assert.equal(Number(totals.realized_profit_ngn), -12.34)
+    assert.deepEqual(Object.keys(totals).sort(), ['buy_volume_ngn', 'completed_count', 'sell_volume_ngn', 'total_completed_volume_ngn'].sort())
+    assert.equal(Number(totals.buy_volume_ngn) - Number(baselineTotals.buy_volume_ngn), 99)
+    assert.equal(Number(totals.sell_volume_ngn) - Number(baselineTotals.sell_volume_ngn), 38)
+    assert.equal(totals.completed_count - baselineTotals.completed_count, 2)
+    assert.equal(Number(totals.total_completed_volume_ngn) - Number(baselineTotals.total_completed_volume_ngn), 137)
+    assert.doesNotMatch(JSON.stringify(totals), /realized_profit_ngn|realizedProfitNgn/i)
+    const overview = await call('/api/admin/overview', { admin: true })
+    assert.doesNotMatch(JSON.stringify(await overview.json()), /realized_profit_ngn|realizedProfitNgn/i)
     const logout = await call('/api/admin/auth/logout', { method: 'POST', admin: true, csrf: false })
     assert.equal(logout.status, 403)
     assert.equal((await call('/api/admin/auth/logout', { method: 'POST', admin: true, csrf: true })).status, 204)
@@ -160,11 +202,12 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const cleanup = await pool.connect()
     try {
       await cleanup.query('BEGIN')
-      await cleanup.query("DELETE FROM order_financials WHERE order_id IN (SELECT id FROM orders WHERE token_symbol=$1 AND token_name_snapshot='API test asset')", [symbol])
-      await cleanup.query("DELETE FROM orders WHERE token_symbol=$1 AND token_name_snapshot='API test asset'", [symbol])
+      await cleanup.query('DELETE FROM order_financials WHERE order_id IN (SELECT id FROM orders WHERE order_code=ANY($1::text[]))', [orderCodes])
+      await cleanup.query('DELETE FROM orders WHERE order_code=ANY($1::text[])', [orderCodes])
       if (hadSupportSetting) await cleanup.query("UPDATE app_settings SET setting_value=$1 WHERE setting_key='whatsapp_support_number'", [previousSupportSetting])
       else await cleanup.query("DELETE FROM app_settings WHERE setting_key='whatsapp_support_number'")
       if (assetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [assetId])
+      if (askAssetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [askAssetId])
       if (walletId) await cleanup.query('DELETE FROM wallets WHERE id=$1', [walletId])
       if (bankId) await cleanup.query('DELETE FROM bank_accounts WHERE id=$1', [bankId])
       if (adminId) { await cleanup.query('DELETE FROM admin_sessions WHERE admin_id=$1', [adminId]); await cleanup.query('DELETE FROM admins WHERE id=$1', [adminId]) }

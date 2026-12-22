@@ -1,5 +1,13 @@
 import { Decimal } from 'decimal.js'
 
+export const NAIRA_FORMAT_ERROR = "Enter a whole Naira amount or up to 2 decimal places (do not use '.' for thousands)"
+
+export function isValidNairaMoneyInput(value: string | number): boolean {
+  return (typeof value === 'string' || typeof value === 'number')
+    && Number.isFinite(Number(value))
+    && /^\d+(?:\.\d{1,2})?$/.test(String(value))
+}
+
 export function calculateNairaTotal(unitRate: string, quantity: string): string {
   const rate = new Decimal(unitRate)
   const amount = new Decimal(quantity)
