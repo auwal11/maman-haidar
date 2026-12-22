@@ -1,5 +1,5 @@
 {
-  "name": "MAMAN HAIDAR",
+  "name": "MAMAN HAIDAR — CRYPTO EXCHANGE",
   "short_name": "MAMAN HAIDAR",
   "start_url": "/admin",
   "scope": "/",
@@ -9,6 +9,7 @@
   "icons": [
     { "src": "/icons/mh-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/mh-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
     { "src": "/icons/mh-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

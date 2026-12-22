@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { api, isColdStart, shouldPauseChatPolling, type AdminAsset, type AdminBankAccount, type AdminOrder, type AdminOffer, type AdminWallet, type AssetInput, type OrderStatus, type OrderType, type Report, type AdminNotificationSnapshot } from '../lib/api'
 import { t, type Locale } from '../lib/copy'
+import { BrandMark } from './BrandMark'
 import { AdminNotices } from './NoticeExperience'
 import { OfficialReceiptCard } from './OfficialReceiptCard'
 import { BottomNav, BottomSheet, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type AdminTab } from './ui'
@@ -175,7 +176,7 @@ function AdminLogin({ locale, error, onSuccess }: { locale: Locale; error?: Erro
   return (
     <main className="auth-page">
       <form className="auth-card" onSubmit={submit}>
-        <div className="auth-mark">MH</div><p className="eyebrow">MAMAN HAIDAR</p>
+        <div className="auth-mark"><BrandMark className="auth-brand-mark" /></div><p className="eyebrow">MAMAN HAIDAR</p>
         <PageTitle title={t(locale, 'signIn')} />
         {error && isColdStart(error) && <InlineNotice tone="warning">{t(locale, 'coldStart')}</InlineNotice>}
         {notice && <InlineNotice tone={notice === 'cold' ? 'warning' : 'error'}>{t(locale, notice === 'credentials' ? 'invalidCredentials' : notice === 'csrf' ? 'csrfError' : notice === 'cold' ? 'coldStart' : 'genericError')}</InlineNotice>}

@@ -87,7 +87,7 @@ export function Header({
     <header className={`topbar${admin ? ' topbar-admin' : ''}`}>
       <a className="brand" href={admin ? '/admin' : '/'} aria-label="MAMAN HAIDAR">
         <BrandMark />
-        <span className="brand-lockup"><strong>MAMAN HAIDAR</strong><small>{admin ? t(locale, 'overview') : t(locale, 'tagline')}</small></span>
+        <span className="brand-lockup"><strong>MAMAN HAIDAR</strong><small>{t(locale, 'tagline')}</small></span>
       </a>
       <div className="header-actions">
         {onRefresh && <button className={`icon-button${refreshing ? ' is-loading' : ''}`} type="button" aria-label={t(locale, 'refresh')} onClick={onRefresh} disabled={refreshing}>↻</button>}

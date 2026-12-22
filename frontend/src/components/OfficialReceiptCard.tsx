@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OfficialReceiptSnapshot } from '../lib/api'
+import { BrandMark } from './BrandMark'
 import { Button } from './ui'
 
 type Props = { receipt: OfficialReceiptSnapshot; locale: 'en' | 'ha'; compact?: boolean }
@@ -7,8 +8,8 @@ type Style = 'obsidian' | 'paper'
 type ReceiptLabels = { [Key in keyof typeof copy.en]: string }
 
 const copy = {
-  en: { official: 'OFFICIAL DIGITAL RECEIPT', verified: 'VERIFIED PAID', payout: 'SELL PAYOUT', delivery: 'BUY DELIVERY', full: 'View Full Receipt', view: 'View Receipt', download: 'Download PNG', share: 'Share to WhatsApp', mask: 'Mask details', show: 'Show full details', close: 'Close receipt', issued: 'Issued', asset: 'Token & quantity', rate: 'Agreed rate', agreed: 'Agreed total', actual: 'Actual amount paid / received', bank: 'Bank details', wallet: 'Assigned wallet', destination: 'Receiving wallet note', note: 'Payment note', paid: 'PAID', orderId: 'Order ID', obsidian: 'Obsidian Card', paper: 'Crisp Paper', businessLine: 'DIGITAL ASSET OTC' },
-  ha: { official: 'RASITIN BIYA NA DIJITAL', verified: 'AN TABBATAR AN BIYA', payout: 'BIYAN SAYARWA', delivery: 'ISAR DA SAYE', full: 'Duba cikakken rasiti', view: 'Duba rasiti', download: 'Sauke PNG', share: 'Aika zuwa WhatsApp', mask: 'Ɓoye bayanai', show: 'Duba cikakkun bayanai', close: 'Rufe rasiti', issued: 'Ranar bayarwa', asset: 'Alama da adadi', rate: 'Farashin da aka amince', agreed: 'Jimillar da aka amince', actual: 'Ainihin kuɗin da aka biya / karɓa', bank: 'Bayanan banki', wallet: 'Walat ɗin da aka ware', destination: 'Bayanin walat mai karɓa', note: 'Bayanin biya', paid: 'AN BIYA', orderId: 'Lambar oda', obsidian: 'Katin Obsidian', paper: 'Takarda mai tsabta', businessLine: 'CINIKIN KADARORIN DIJITAL' },
+  en: { official: 'OFFICIAL DIGITAL RECEIPT', verified: 'VERIFIED PAID', payout: 'SELL PAYOUT', delivery: 'BUY DELIVERY', full: 'View Full Receipt', view: 'View Receipt', download: 'Download PNG', share: 'Share to WhatsApp', mask: 'Mask details', show: 'Show full details', close: 'Close receipt', issued: 'Issued', asset: 'Token & quantity', rate: 'Agreed rate', agreed: 'Agreed total', actual: 'Actual amount paid / received', bank: 'Bank details', wallet: 'Assigned wallet', destination: 'Receiving wallet note', note: 'Payment note', paid: 'PAID', orderId: 'Order ID', obsidian: 'Obsidian Card', paper: 'Crisp Paper', businessLine: 'CRYPTO EXCHANGE' },
+  ha: { official: 'RASITIN BIYA NA DIJITAL', verified: 'AN TABBATAR AN BIYA', payout: 'BIYAN SAYARWA', delivery: 'ISAR DA SAYE', full: 'Duba cikakken rasiti', view: 'Duba rasiti', download: 'Sauke PNG', share: 'Aika zuwa WhatsApp', mask: 'Ɓoye bayanai', show: 'Duba cikakkun bayanai', close: 'Rufe rasiti', issued: 'Ranar bayarwa', asset: 'Alama da adadi', rate: 'Farashin da aka amince', agreed: 'Jimillar da aka amince', actual: 'Ainihin kuɗin da aka biya / karɓa', bank: 'Bayanan banki', wallet: 'Walat ɗin da aka ware', destination: 'Bayanin walat mai karɓa', note: 'Bayanin biya', paid: 'AN BIYA', orderId: 'Lambar oda', obsidian: 'Katin Obsidian', paper: 'Takarda mai tsabta', businessLine: 'Musayar Crypto' },
 } as const
 
 function formatNgn(value: string) {
@@ -42,6 +43,31 @@ function wrapCanvasText(context: CanvasRenderingContext2D, value: string, maxWid
   return lines.length ? lines : ['']
 }
 
+function drawReceiptBrandMark(context: CanvasRenderingContext2D, x: number, y: number, scale: number, colors: { markOutline: string; markInk: string; gold: string }) {
+  context.save()
+  context.translate(x, y)
+  context.scale(scale, scale)
+  context.strokeStyle = colors.markOutline
+  context.lineWidth = 1.8
+  context.lineJoin = 'miter'
+  context.beginPath()
+  context.moveTo(24, 3.5); context.lineTo(41.5, 13.75); context.lineTo(41.5, 34.25); context.lineTo(24, 44.5); context.lineTo(6.5, 34.25); context.lineTo(6.5, 13.75); context.closePath()
+  context.stroke()
+  context.strokeStyle = colors.markInk
+  context.lineWidth = 2.8
+  context.lineCap = 'square'
+  context.beginPath()
+  context.moveTo(12, 34); context.lineTo(12, 14); context.lineTo(20, 25); context.lineTo(28, 14); context.lineTo(28, 34)
+  context.moveTo(32, 14); context.lineTo(32, 34); context.moveTo(32, 24); context.lineTo(39, 24); context.moveTo(39, 14); context.lineTo(39, 34)
+  context.stroke()
+  context.strokeStyle = colors.gold
+  context.lineWidth = 2.6
+  context.beginPath()
+  context.moveTo(17.5, 27.5); context.lineTo(23, 32); context.lineTo(34, 21)
+  context.stroke()
+  context.restore()
+}
+
 function renderReceipt(receipt: OfficialReceiptSnapshot, style: Style, masked: boolean, labels: ReceiptLabels, locale: Props['locale']) {
   const canvas = document.createElement('canvas')
   canvas.width = 1200
@@ -49,18 +75,17 @@ function renderReceipt(receipt: OfficialReceiptSnapshot, style: Style, masked: b
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas unavailable')
   const dark = style === 'obsidian'
-  const colors = dark ? { bg: '#0E131B', panel: '#151C26', text: '#F5F7FA', muted: '#A6B0BF', gold: '#F5A623', green: '#10B981' } : { bg: '#F8F9FB', panel: '#FFFFFF', text: '#0F172A', muted: '#5B6472', gold: '#D97706', green: '#10B981' }
+  const colors = dark ? { bg: '#0E131B', panel: '#151C26', text: '#F8FAFC', muted: '#A6B0BF', gold: '#F5A623', goldText: '#F5A623', green: '#10B981', markOutline: '#F5A623', markInk: '#F8FAFC' } : { bg: '#F8F9FB', panel: '#FFFFFF', text: '#0F172A', muted: '#5B6472', gold: '#F5A623', goldText: '#9A5300', green: '#10B981', markOutline: '#0F172A', markInk: '#0F172A' }
   context.fillStyle = colors.bg; context.fillRect(0, 0, canvas.width, canvas.height)
   context.fillStyle = colors.panel; context.beginPath(); context.roundRect(52, 52, 1096, 1496, 40); context.fill()
   context.strokeStyle = dark ? '#263140' : '#E5E7EB'; context.lineWidth = 2; context.stroke()
   context.strokeStyle = colors.gold; context.lineWidth = 8; context.beginPath(); context.moveTo(104, 136); context.lineTo(1096, 136); context.stroke()
-  context.strokeStyle = colors.gold; context.lineWidth = 5; context.beginPath(); context.moveTo(100, 108); context.lineTo(124, 66); context.lineTo(172, 66); context.lineTo(196, 108); context.lineTo(172, 150); context.lineTo(124, 150); context.closePath(); context.stroke()
-  context.fillStyle = colors.text; context.font = '700 38px Inter, sans-serif'; context.fillText('MH', 119, 119)
+  drawReceiptBrandMark(context, 100, 64, 1.2, colors)
   context.fillStyle = colors.text; context.font = '700 34px Inter, sans-serif'; context.fillText('MAMAN HAIDAR', 224, 94)
-  context.fillStyle = colors.muted; context.font = '500 22px Inter, sans-serif'; context.fillText(labels.official, 224, 126)
+  context.fillStyle = colors.muted; context.font = '500 22px Inter, sans-serif'; context.fillText(labels.businessLine, 224, 126)
   context.strokeStyle = colors.green; context.lineWidth = 4; context.beginPath(); context.arc(1008, 104, 70, 0, Math.PI * 2); context.stroke()
   context.fillStyle = colors.green; context.font = '700 18px Inter, sans-serif'; context.textAlign = 'center'; context.fillText(labels.verified, 1008, 110); context.textAlign = 'left'
-  context.fillStyle = colors.gold; context.font = '700 20px Inter, sans-serif'; context.fillText(receipt.type === 'SELL' ? labels.payout : labels.delivery, 104, 220)
+  context.fillStyle = colors.goldText; context.font = '700 20px Inter, sans-serif'; context.fillText(receipt.type === 'SELL' ? labels.payout : labels.delivery, 104, 220)
   context.fillStyle = colors.text; context.font = '700 46px Inter, sans-serif'; context.fillText(labels.official, 104, 286)
   context.fillStyle = colors.muted; context.font = '500 24px "JetBrains Mono", monospace'; context.fillText(receipt.receiptNumber, 104, 332)
   context.fillStyle = colors.green; context.beginPath(); context.roundRect(920, 242, 176, 54, 27); context.fill()
@@ -156,14 +181,14 @@ export function OfficialReceiptCard({ receipt, locale, compact = false }: Props)
   }
   return <>
     {compact ? <button ref={triggerRef} className="receipt-compact-link" type="button" onClick={() => setOpen(true)}>{labels.view} <span aria-hidden="true">→</span></button> : <button ref={triggerRef} className="official-receipt-card" type="button" onClick={() => setOpen(true)} aria-label={`${labels.full}: ${receipt.receiptNumber}`}>
-      <span className="receipt-card-brand"><span className="receipt-emblem" aria-hidden="true">MH</span><span><strong>MAMAN HAIDAR</strong><small>{labels.official}</small></span><span className="receipt-verified-mark">✓</span></span>
+      <span className="receipt-card-brand"><BrandMark className="receipt-emblem" /><span><strong>MAMAN HAIDAR</strong><small>{labels.businessLine}</small></span><span className="receipt-verified-mark">✓</span></span>
       <span className="receipt-card-tag">{receipt.type === 'SELL' ? labels.payout : labels.delivery}</span>
       <strong className="receipt-card-amount">{formatNgn(receipt.actualCompletedTotalNgn)}</strong>
       <span className="receipt-card-meta"><span>{receipt.assetSymbol} · {receipt.quantity}</span><span className="mono">{receipt.receiptNumber}</span></span>
       <span className="receipt-view-link">{labels.full} →</span>
     </button>}
     {open && <div className="receipt-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}><section ref={dialogRef} className={`receipt-modal receipt-${style}`} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
-      <header className="receipt-modal-header"><div><span className="receipt-emblem" aria-hidden="true">MH</span><span><strong>MAMAN HAIDAR</strong><small>{labels.official}</small></span></div><button ref={closeRef} className="receipt-close" type="button" onClick={() => setOpen(false)} aria-label={labels.close}>×</button></header>
+      <header className="receipt-modal-header"><div><BrandMark className="receipt-emblem" /><span><strong>MAMAN HAIDAR</strong><small>{labels.businessLine}</small></span></div><button ref={closeRef} className="receipt-close" type="button" onClick={() => setOpen(false)} aria-label={labels.close}>×</button></header>
       <div className="receipt-seal"><span className="receipt-verified-mark">✓</span><strong>{labels.verified}</strong></div>
       <p className="receipt-card-tag">{receipt.type === 'SELL' ? labels.payout : labels.delivery}</p><h2 id="receipt-title">{labels.official}</h2><p className="receipt-number mono">{receipt.receiptNumber}</p>
       <dl className="receipt-details">

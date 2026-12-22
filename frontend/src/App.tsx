@@ -15,7 +15,7 @@ export default function App() {
       const active = meta.dataset.themeColor === theme
       meta.media = active ? 'all' : 'not all'
     })
-    document.title = 'MAMAN HAIDAR — Digital Asset OTC'
+    document.title = 'MAMAN HAIDAR — CRYPTO EXCHANGE'
   }, [locale, theme])
 
   const shared = { locale, setLocale, theme, toggleTheme: () => setTheme((current) => current === 'light' ? 'dark' : 'light') }

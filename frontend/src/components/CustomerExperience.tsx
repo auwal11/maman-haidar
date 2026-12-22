@@ -5,6 +5,7 @@ import { t, type Locale } from '../lib/copy'
 import { InquiryTrack, NoticeSection } from './NoticeExperience'
 import { OfficialReceiptCard } from './OfficialReceiptCard'
 import { getTrackedInquiries, type TrackedInquiry } from '../lib/api'
+import { BrandMark } from './BrandMark'
 import { BottomNav, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type CustomerTab } from './ui'
 
 export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
@@ -153,7 +154,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
       </section>
 
       {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noreferrer"><span>{t(locale, 'support')}</span><WhatsAppIcon /></a>}
-      <footer className="site-footer"><span>MAMAN HAIDAR</span><span>{t(locale, 'tagline')}</span></footer>
+      <footer className="site-footer"><span className="site-footer-brand"><BrandMark className="footer-brand-mark" /><strong>MAMAN HAIDAR</strong></span><span>{t(locale, 'tagline')}</span></footer>
     </div>
   )
 }

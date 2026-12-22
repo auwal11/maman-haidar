@@ -9,16 +9,20 @@
   --nav-h: 66px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --bg-canvas: #F8F9FB;
-  --canvas-wash: radial-gradient(circle at 80% 18%, rgba(245, 158, 11, 0.14), transparent 55%);
+  --canvas-wash: none;
   --header-surface: rgba(255, 255, 255, 0.92);
   --bg-surface: #FFFFFF;
   --bg-muted: #F2F4F7;
+  --brandmark-outline: #0F172A;
+  --brandmark-ink: #0F172A;
+  --brandmark-accent: #F5A623;
   --primary: #0F172A;
   --primary-hover: #1E293B;
   --primary-pressed: #0B1220;
   --primary-soft: #FEF3E2;
   --primary-fg: #FFFFFF;
-  --accent: #D97706;
+  --accent: #F5A623;
+  --accent-ink: #9A5300;
   --accent-soft: #FEF3E2;
   --accent-border: #F6E0BE;
   --text: #0F172A;
@@ -26,11 +30,11 @@
   --text-muted: #5B6472;
   --border: #E5E7EB;
   --input-border: #CBD5E1;
-  --focus: #D97706;
+  --focus: #F5A623;
   --overlay: rgba(15, 23, 42, 0.52);
   --success: #10B981;
   --success-soft: #D1FAE5;
-  --warning: #D97706;
+  --warning: #9A5300;
   --warning-soft: #FEF3E2;
   --danger: #DC2626;
   --danger-soft: #FEE2E2;
@@ -49,6 +53,9 @@
 }
 
 :root[data-theme='dark'] {
+  --brandmark-outline: #F5A623;
+  --brandmark-ink: #F8FAFC;
+  --brandmark-accent: #F5A623;
   --bg-canvas: #0E131B;
   --canvas-wash: none;
   --header-surface: rgba(18, 24, 34, 0.94);
@@ -60,6 +67,7 @@
   --primary-soft: rgba(245, 166, 35, 0.14);
   --primary-fg: #0B1220;
   --accent: #F5A623;
+  --accent-ink: #F5A623;
   --accent-soft: #241D14;
   --accent-border: #47351B;
   --text: #F8FAFC;
@@ -67,7 +75,7 @@
   --text-muted: #94A3B8;
   --border: #262F3F;
   --input-border: #2E384A;
-  --focus: #F59E0B;
+  --focus: #F5A623;
   --overlay: rgba(0, 0, 0, 0.68);
   --success: #10B981;
   --success-soft: #123329;
