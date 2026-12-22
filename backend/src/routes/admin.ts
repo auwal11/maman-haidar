@@ -37,15 +37,19 @@ adminRouter.post('/orders/:orderCode/confirm-fulfillment',wrap(async(req,res)=>{
  const c=await pool.connect()
  try{
   await c.query('BEGIN')
-  const q=await c.query(`SELECT id,order_code,order_type,token_symbol,token_name_snapshot,quantity::text,agreed_unit_rate_ngn::text,agreed_total_ngn::text,status,incoming_verified_at,assigned_wallet_label_snapshot,assigned_wallet_address_snapshot,assigned_bank_name_snapshot,assigned_account_name_snapshot,assigned_account_number_snapshot FROM orders WHERE order_code=$1 FOR UPDATE`,[code(req)])
+  const q=await c.query(`SELECT id,order_code,order_type,token_symbol,token_name_snapshot,quantity::text,agreed_unit_rate_ngn::text,agreed_total_ngn::text,status,incoming_verified_at,assigned_wallet_label_snapshot,assigned_wallet_address_snapshot,assigned_bank_name_snapshot,assigned_account_name_snapshot,assigned_account_number_snapshot,payout_bank_name,payout_account_number,payout_account_name FROM orders WHERE order_code=$1 FOR UPDATE`,[code(req)])
   const o=q.rows[0]
   if(!o||o.status!=='INCOMING_VERIFIED'||!o.incoming_verified_at)throw new TypeError('Fulfillment requires verified incoming funds')
   if(!o.agreed_unit_rate_ngn||!o.agreed_total_ngn)throw new TypeError('Receipt requires agreed order terms')
-  let payoutBank=p.data.payoutBankOverride
+  let payoutBank: z.infer<typeof bankSchema> | undefined
+  if(o.order_type==='SELL'&&o.payout_bank_name&&o.payout_account_number&&o.payout_account_name){
+   payoutBank={bankName:o.payout_bank_name,accountNumber:o.payout_account_number,accountName:o.payout_account_name}
+  }
   if(o.order_type==='SELL'&&!payoutBank){
    const submitted=await c.query(`SELECT body FROM order_messages WHERE order_id=$1 AND sender='CUSTOMER' AND message_type='TEXT' AND body LIKE '%"kind":"PAYOUT_BANK"%' ORDER BY created_at DESC,id DESC LIMIT 20`,[o.id])
    for(const entry of submitted.rows){try{const parsed=JSON.parse(entry.body);const checked=bankSchema.safeParse({bankName:parsed?.bankName,accountNumber:parsed?.accountNumber,accountName:parsed?.accountName});if(parsed?.kind==='PAYOUT_BANK'&&checked.success){payoutBank=checked.data;break}}catch{/* Ignore malformed legacy chat content. */}}
   }
+  if(o.order_type==='SELL'&&!payoutBank&&p.data.payoutBankOverride)payoutBank=p.data.payoutBankOverride
   if(o.order_type==='SELL'&&!payoutBank)throw new TypeError('Payout bank details are required for a SELL receipt')
   if(o.order_type==='SELL'&&(!o.assigned_wallet_label_snapshot||!o.assigned_wallet_address_snapshot))throw new TypeError('Assigned wallet details are required for a SELL receipt')
   if(o.order_type==='BUY'&&(!o.assigned_bank_name_snapshot||!o.assigned_account_name_snapshot||!o.assigned_account_number_snapshot))throw new TypeError('Assigned bank details are required for a BUY receipt')
@@ -67,7 +71,29 @@ adminRouter.post('/orders/:orderCode/confirm-fulfillment',wrap(async(req,res)=>{
  }catch(e){await c.query('ROLLBACK');fail(res,e)}finally{c.release()}
 }))
 adminRouter.post('/orders/:orderCode/cancel',wrap(async(req,res)=>{const p=z.object({reason:z.string().trim().min(3).max(1000)}).safeParse(req.body);if(!p.success){res.status(400).json({error:'INVALID_INPUT'});return}try{await cancelOrder({orderCode:code(req),actor:'ADMIN',adminId:req.admin?.id,reason:p.data.reason});res.json({status:'CANCELLED'})}catch(e){fail(res,e)}}))
-adminRouter.post('/orders/:orderCode/messages',wrap(async(req,res)=>{if(!pool)return unavailable(res);const p=z.object({body:z.string().trim().min(1).max(4000),type:z.enum(['TEXT','TRANSACTION_REFERENCE']).default('TEXT')}).safeParse(req.body);if(!p.success){res.status(400).json({error:'INVALID_INPUT'});return}const {rows}=await pool.query("INSERT INTO order_messages(order_id,sender,message_type,body) SELECT id,'ADMIN',$2,$3 FROM orders WHERE order_code=$1 AND status NOT IN ('COMPLETED','CANCELLED') RETURNING id,created_at",[code(req),p.data.type,p.data.body]);if(!rows[0]){res.status(409).json({error:'ORDER_CLOSED'});return}res.status(201).json({message:rows[0]})}))
+adminRouter.post('/orders/:orderCode/messages',wrap(async(req,res)=>{
+ if(!pool)return unavailable(res)
+ const p=z.object({body:z.string().trim().min(1).max(4000),type:z.enum(['TEXT','TRANSACTION_REFERENCE']).default('TEXT')}).safeParse(req.body)
+ if(!p.success){res.status(400).json({error:'INVALID_INPUT'});return}
+ const reminder=/submit payout bank details|bayanan bankin karɓar kuɗi/i.test(p.data.body)
+ if(reminder){
+  const c=await pool.connect()
+  try{
+   await c.query('BEGIN')
+   const order=await c.query("SELECT id,status FROM orders WHERE order_code=$1 FOR UPDATE",[code(req)])
+   if(!order.rows[0]||['COMPLETED','CANCELLED'].includes(order.rows[0].status))throw new TypeError('Order is closed or unavailable')
+   const recent=await c.query("SELECT id,created_at FROM order_messages WHERE order_id=$1 AND sender='ADMIN' AND message_type='TEXT' AND (body ILIKE '%payout bank details%' OR body ILIKE '%bankin karɓar kuɗi%') AND created_at>now()-interval '24 hours' ORDER BY created_at DESC LIMIT 1",[order.rows[0].id])
+   if(recent.rows[0]){await c.query('COMMIT');res.json({message:recent.rows[0],deduplicated:true});return}
+   const inserted=await c.query("INSERT INTO order_messages(order_id,sender,message_type,body) VALUES($1,'ADMIN',$2,$3) RETURNING id,created_at",[order.rows[0].id,p.data.type,p.data.body])
+   await c.query('COMMIT')
+   res.status(201).json({message:inserted.rows[0]})
+  }catch(error){await c.query('ROLLBACK');fail(res,error)}finally{c.release()}
+  return
+ }
+ const {rows}=await pool.query("INSERT INTO order_messages(order_id,sender,message_type,body) SELECT id,'ADMIN',$2,$3 FROM orders WHERE order_code=$1 AND status NOT IN ('COMPLETED','CANCELLED') RETURNING id,created_at",[code(req),p.data.type,p.data.body])
+ if(!rows[0]){res.status(409).json({error:'ORDER_CLOSED'});return}
+ res.status(201).json({message:rows[0]})
+}))
 const tableConfig:any={assets:{table:'assets',fields:{symbol:'symbol',name:'name',isActive:'is_active',sellRateNgn:'sell_rate_ngn',sellRatePublished:'sell_rate_published',homepageMarket:'homepage_market'}},wallets:{table:'wallets',fields:{tokenSymbol:'token_symbol',label:'label',address:'address',isActive:'is_active'}},'bank-accounts':{table:'bank_accounts',fields:{bankName:'bank_name',accountName:'account_name',accountNumber:'account_number',isActive:'is_active'}}}
 for(const [path,cfg] of Object.entries(tableConfig) as [string,any][]){adminRouter.get('/'+path,wrap(async(_req,res)=>{if(!pool)return unavailable(res);const {rows}=await pool.query(`SELECT * FROM ${cfg.table} ORDER BY created_at DESC`);res.json({[path.replace(/-([a-z])/g,(_:string,x:string)=>x.toUpperCase())]:rows})}));adminRouter.post('/'+path,wrap(async(req,res)=>{if(!pool)return unavailable(res);const obj=z.record(z.string(),z.unknown()).safeParse(req.body);if(!obj.success){res.status(400).json({error:'INVALID_INPUT'});return}const allowed=Object.keys(cfg.fields).filter(k=>obj.data[k]!==undefined);if(!allowed.length){res.status(400).json({error:'NO_WRITABLE_FIELDS'});return}if(path==='assets'&&('buyRateNgn'in obj.data||'buy_rate_ngn'in obj.data)){res.status(400).json({error:'BUY_RATE_NOT_SUPPORTED'});return}const cols=allowed.map(k=>cfg.fields[k]);const vals=allowed.map(k=>obj.data[k]);const params=vals.map((_,i)=>`$${i+1}`).join(',');const {rows}=await pool.query(`INSERT INTO ${cfg.table}(${cols.join(',')}) VALUES(${params}) RETURNING *`,vals);res.status(201).json({item:rows[0]})}));adminRouter.patch('/'+path+'/:id',wrap(async(req,res)=>{if(!pool)return unavailable(res);const obj=z.record(z.string(),z.unknown()).safeParse(req.body);if(!obj.success){res.status(400).json({error:'INVALID_INPUT'});return}const allowed=Object.keys(cfg.fields).filter(k=>obj.data[k]!==undefined);if(path==='assets'&&('buyRateNgn'in obj.data||'buy_rate_ngn'in obj.data)){res.status(400).json({error:'BUY_RATE_NOT_SUPPORTED'});return}if(!allowed.length){res.status(400).json({error:'NO_WRITABLE_FIELDS'});return}const values=allowed.map(k=>obj.data[k]);const sets=allowed.map((k,i)=>`${cfg.fields[k]}=$${i+1}`).join(',');const {rows}=await pool.query(`UPDATE ${cfg.table} SET ${sets},updated_at=now() WHERE id=$${values.length+1} RETURNING *`,[...values,req.params.id]);if(!rows[0]){res.status(404).json({error:'NOT_FOUND'});return}res.json({item:rows[0]})}))}
 adminRouter.get('/settings',wrap(async(_req,res)=>{if(!pool)return unavailable(res);const {rows}=await pool.query('SELECT setting_key,setting_value,updated_at FROM app_settings ORDER BY setting_key');const settings=Object.fromEntries(rows.map(r=>[r.setting_key,r.setting_value]));if(settings.whatsapp_support_number===undefined)settings.whatsapp_support_number=env.WHATSAPP_SUPPORT_NUMBER??'';res.json({settings})}))

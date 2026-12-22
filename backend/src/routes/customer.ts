@@ -58,13 +58,31 @@ customerRouter.post('/customer/orders/lookup', lookupLimit, async (req,res) => {
 })
 const orderPath = '/customer/orders/:orderCode'
 customerRouter.get(orderPath, requireCustomer, async (req,res) => {
-  const {rows}=await pool!.query(`SELECT order_code,order_type,token_symbol,token_name_snapshot,quantity::text,status,sell_rate_snapshot_ngn::text,initial_estimated_total_ngn::text,agreed_unit_rate_ngn::text,agreed_total_ngn::text,assigned_wallet_label_snapshot,assigned_wallet_address_snapshot,assigned_bank_name_snapshot,assigned_account_name_snapshot,assigned_account_number_snapshot,created_at,updated_at FROM orders WHERE order_code=$1`,[String(req.params.orderCode)])
+  const {rows}=await pool!.query(`SELECT order_code,order_type,token_symbol,token_name_snapshot,quantity::text,status,sell_rate_snapshot_ngn::text,initial_estimated_total_ngn::text,agreed_unit_rate_ngn::text,agreed_total_ngn::text,assigned_wallet_label_snapshot,assigned_wallet_address_snapshot,assigned_bank_name_snapshot,assigned_account_name_snapshot,assigned_account_number_snapshot,payout_bank_name,payout_account_number,payout_account_name,created_at,updated_at FROM orders WHERE order_code=$1`,[String(req.params.orderCode)])
   const o=rows[0]; if(!o){res.status(404).json({error:'ORDER_NOT_FOUND'});return}
   const instructions = o.status==='INSTRUCTIONS_ASSIGNED'||o.status==='INCOMING_VERIFIED'||o.status==='COMPLETED'
   const offers = await pool!.query(`SELECT id,offered_by,unit_rate_ngn::text,total_ngn::text,note,status,created_at FROM order_offers WHERE order_id=(SELECT id FROM orders WHERE order_code=$1) ORDER BY created_at,id`,[String(req.params.orderCode)])
   const allOffers = offers.rows.map((offer:any)=>({id:offer.id,offeredBy:offer.offered_by,unitRateNgn:offer.unit_rate_ngn,totalNgn:offer.total_ngn,note:offer.note,status:offer.status,createdAt:offer.created_at}))
   const p = allOffers.find((offer:any)=>offer.status==='PENDING')
-  res.json({order:{orderCode:o.order_code,type:o.order_type,symbol:o.token_symbol,name:o.token_name_snapshot,quantity:o.quantity,status:o.status,sellRateSnapshotNgn:o.sell_rate_snapshot_ngn,initialEstimatedTotalNgn:o.initial_estimated_total_ngn,agreedUnitRateNgn:o.agreed_unit_rate_ngn,agreedTotalNgn:o.agreed_total_ngn,pendingOffer:p??null,offers:allOffers,requiredNextAction:nextAction(o),instructions:instructions?(o.order_type==='SELL'?{wallet:{label:o.assigned_wallet_label_snapshot,address:o.assigned_wallet_address_snapshot}}:{bankAccount:{bankName:o.assigned_bank_name_snapshot,accountName:o.assigned_account_name_snapshot,accountNumber:o.assigned_account_number_snapshot}}):null,createdAt:o.created_at,updatedAt:o.updated_at}})
+  res.json({order:{orderCode:o.order_code,type:o.order_type,symbol:o.token_symbol,name:o.token_name_snapshot,quantity:o.quantity,status:o.status,sellRateSnapshotNgn:o.sell_rate_snapshot_ngn,initialEstimatedTotalNgn:o.initial_estimated_total_ngn,agreedUnitRateNgn:o.agreed_unit_rate_ngn,agreedTotalNgn:o.agreed_total_ngn,pendingOffer:p??null,offers:allOffers,requiredNextAction:nextAction(o),instructions:instructions?(o.order_type==='SELL'?{wallet:{label:o.assigned_wallet_label_snapshot,address:o.assigned_wallet_address_snapshot}}:{bankAccount:{bankName:o.assigned_bank_name_snapshot,accountName:o.assigned_account_name_snapshot,accountNumber:o.assigned_account_number_snapshot}}):null,payoutBank:o.payout_bank_name?{bankName:o.payout_bank_name,accountNumber:o.payout_account_number,accountName:o.payout_account_name}:null,createdAt:o.created_at,updatedAt:o.updated_at}})
+})
+customerRouter.post(`${orderPath}/payout-bank`,requireCustomer,async(req,res)=>{
+ const p=z.object({bankName:z.string().trim().min(1).max(150),accountNumber:z.string().trim().min(4).max(50).regex(/^[0-9 ]+$/),accountName:z.string().trim().min(1).max(200)}).strict().safeParse(req.body)
+ if(!p.success){res.status(400).json({error:'INVALID_INPUT'});return}
+ const accountNumber=p.data.accountNumber.replace(/ /g,'')
+ if(accountNumber.length<4||accountNumber.length>30){res.status(400).json({error:'INVALID_INPUT'});return}
+ const c=await pool!.connect()
+ try{
+  await c.query('BEGIN')
+  const q=await c.query("SELECT id,order_type,status FROM orders WHERE order_code=$1 FOR UPDATE",[String(req.params.orderCode)])
+  const order=q.rows[0]
+  if(!order||order.order_type!=='SELL'){await c.query('ROLLBACK');res.status(404).json({error:'ORDER_NOT_FOUND'});return}
+  if(!['INSTRUCTIONS_ASSIGNED','INCOMING_VERIFIED'].includes(order.status)){await c.query('ROLLBACK');res.status(409).json({error:'PAYOUT_BANK_UNAVAILABLE'});return}
+  const saved=await c.query('UPDATE orders SET payout_bank_name=$2,payout_account_number=$3,payout_account_name=$4,updated_at=now() WHERE id=$1 RETURNING payout_bank_name,payout_account_number,payout_account_name',[order.id,p.data.bankName,accountNumber,p.data.accountName])
+  await c.query("INSERT INTO order_events(order_id,actor_type,event_type,details) VALUES($1,'CUSTOMER','PAYOUT_BANK_SUBMITTED','{}'::jsonb)",[order.id])
+  await c.query('COMMIT')
+  res.json({payoutBank:{bankName:saved.rows[0].payout_bank_name,accountNumber:saved.rows[0].payout_account_number,accountName:saved.rows[0].payout_account_name}})
+ }catch(error){await c.query('ROLLBACK');fail(res,error)}finally{c.release()}
 })
 function nextAction(o:any){ if(o.status==='NEW')return 'WAIT_FOR_QUOTE'; if(o.status==='QUOTED')return 'REVIEW_OFFER'; if(o.status==='PRICE_AGREED')return 'WAIT_FOR_INSTRUCTIONS'; if(o.status==='INSTRUCTIONS_ASSIGNED')return o.order_type==='SELL'?'SEND_ASSET':'SEND_PAYMENT'; if(o.status==='INCOMING_VERIFIED')return 'WAIT_FOR_FULFILLMENT'; return o.status==='COMPLETED'?'DONE':'NONE' }
 customerRouter.get(`${orderPath}/messages`,requireCustomer,async(req,res)=>{const {rows}=await pool!.query('SELECT id,sender,message_type,body,receipt_snapshot_json,created_at FROM order_messages WHERE order_id=(SELECT id FROM orders WHERE order_code=$1) ORDER BY created_at,id',[String(req.params.orderCode)]);res.json({messages:rows})})
