@@ -117,7 +117,12 @@ button:disabled { cursor: not-allowed; }
 .field-error { margin: 0; color: var(--danger); font-size: 11px; font-weight: 600; line-height: 1.45; }
 .field-hint { margin: 0; color: var(--text-muted); font-size: 11px; line-height: 1.5; }
 .token-field { gap: 8px; }
-.token-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.token-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.token-option { width: auto; min-height: 38px; flex: 0 1 auto; justify-content: flex-start; gap: 7px; padding: 5px 8px; border-radius: 999px; }
+.token-option-copy { display: flex; align-items: baseline; gap: 5px; }
+.token-option-copy strong { font-size: 11px; }
+.token-option-copy small { max-width: 95px; font-size: 9px; }
+.token-option .token-mark { display: none; }
 .token-option { min-width: 0; min-height: 58px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text); text-align: left; cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
 .token-option:hover { border-color: var(--primary); }
 .token-option.selected { border: 2px solid var(--primary); background: var(--primary-soft); }
@@ -125,6 +130,11 @@ button:disabled { cursor: not-allowed; }
 .token-option-copy strong { overflow: hidden; font: 800 13px/1.25 var(--font-head); text-overflow: ellipsis; }
 .token-option-copy small { overflow: hidden; color: var(--text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .token-option .token-mark { width: 30px; height: 30px; flex-basis: 30px; }
+.token-option { min-height: 38px; gap: 7px; padding: 5px 8px; border-radius: 999px; }
+.token-option-copy { display: flex; align-items: baseline; gap: 5px; }
+.token-option-copy strong { font-size: 11px; }
+.token-option-copy small { max-width: 95px; font-size: 9px; }
+.token-option .token-mark { display: none; }
 .inline-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 10px 11px; border: 1px solid transparent; border-radius: 10px; font-size: 11px; line-height: 1.5; }
 .notice-info { border-color: color-mix(in srgb, var(--primary) 18%, transparent); background: var(--primary-soft); color: var(--text-2); }
 .notice-warning, .notice-error { border-color: color-mix(in srgb, var(--accent) 25%, transparent); background: var(--accent-soft); color: var(--accent); }
@@ -176,6 +186,44 @@ button:disabled { cursor: not-allowed; }
 .status-completed { background: var(--primary); color: var(--primary-fg); }
 .status-cancelled { border-color: var(--border); background: var(--bg-muted); color: var(--text-muted); }
 .status-instructions_assigned, .status-incoming_verified { background: var(--primary-soft); color: var(--primary); }
+.saved-orders-section { display: grid; gap: 8px; margin-bottom: 12px; }
+.saved-orders-section > .section-title-row { margin: 0; }
+.saved-orders-list { display: grid; gap: 6px; }
+.saved-order-card { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-surface); }
+.saved-order-card.selected { border-color: var(--primary); background: var(--primary-soft); }
+.saved-order-open { min-width: 0; flex: 1; display: grid; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.saved-order-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.saved-order-main strong { font-size: 11px; }
+.saved-order-meta { overflow: hidden; color: var(--text-muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.remove-order-button { flex: 0 0 auto; padding: 5px 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-muted); font: 600 9px/1.3 var(--font-head); }
+.lookup-disclosure { margin: 0 0 12px; }
+.lookup-disclosure summary { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; color: var(--primary); font: 700 11px/1.3 var(--font-head); cursor: pointer; }
+.lookup-disclosure[open] summary { margin-bottom: 8px; }
+.lookup-disclosure .lookup-card { margin: 0; }
+.locked-rate-badge, .message-kind-badge, .history-label { width: fit-content; padding: 4px 7px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); font: 800 9px/1.3 var(--font-head); letter-spacing: .03em; }
+.message-kind-badge { display: inline-flex; margin: 5px 0 2px; }
+.payout-badge { background: var(--bg-muted); color: var(--text-2); }
+.history-label { background: var(--bg-muted); color: var(--text-muted); }
+.historical-record { background: var(--bg-muted); color: var(--text-muted); }
+.note-sent { margin: 0; color: var(--primary); font-size: 10px; font-weight: 700; }
+.payout-bank-card { display: grid; gap: 9px; padding: 13px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-surface); }
+.payout-bank-card .section-title-row { margin: 0; }
+.whatsapp-action { margin-top: 4px; }
+.offer-preview-calm { border-color: color-mix(in srgb, var(--primary) 25%, transparent); background: var(--primary-soft); }
+.offer-preview-calm > strong { color: var(--primary); }
+.math-preview, .locked-row strong, .offer-equation, .offer-preview > strong, .detail-grid .math-equation { white-space: nowrap; overflow-x: auto; }
+.math-equation { white-space: nowrap; }
+.footer-admin-link { color: var(--text-muted); font: 600 10px/1.3 var(--font-head); text-decoration: underline; }
+.copy-account-button { width: fit-content; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--primary); font: 700 10px/1.3 var(--font-head); cursor: pointer; }
+.order-header-actions, .push-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.order-header-actions .status-pill { max-width: none; }
+.assignment-summary { display: grid; gap: 5px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--primary-soft); color: var(--text-2); font-size: 10px; }
+.assignment-summary strong { color: var(--primary); font: 800 10px/1.3 var(--font-head); }
+.variance-warning { padding: 9px; border-radius: 9px; background: var(--warning-soft); color: var(--warning); }
+.order-alerts-card { padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); }
+.order-alerts-card .section-title-row { margin-bottom: 6px; }
+.order-alerts-card .inline-notice { margin: 8px 0; }
+.push-actions > .button { min-height: 40px; font-size: 10px; }
 .instruction-card, .offer-card, .offer-form-card, .chat-card { display: grid; gap: 11px; }
 .instruction-card h2 { margin: -3px 0 0; font: 800 14px/1.3 var(--font-head); }
 .instruction-card > p:not(.eyebrow) { margin: 0; color: var(--text-2); font-size: 12px; }

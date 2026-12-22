@@ -2,6 +2,7 @@ export type OrderType = 'BUY' | 'SELL'
 export type OrderStatus = 'NEW' | 'QUOTED' | 'PRICE_AGREED' | 'INSTRUCTIONS_ASSIGNED' | 'INCOMING_VERIFIED' | 'COMPLETED' | 'CANCELLED'
 export type PublicAsset = { symbol: string; name: string; sellRateNgn: string | null; homepageMarket: boolean }
 export type PublicSettings = { whatsappSupportUrl: string | null }
+export type TrackedOrder = { orderCode: string; customerToken: string; type: OrderType; symbol: string; quantity: string; createdAt: string; status?: OrderStatus }
 export type CustomerOrderSummary = {
   orderCode: string
   type: OrderType
@@ -36,12 +37,17 @@ export type AdminOrder = {
   agreed_total_ngn: string | null
   created_at: string
   updated_at: string
+  assigned_wallet_label_snapshot?: string | null
+  assigned_wallet_address_snapshot?: string | null
+  assigned_bank_name_snapshot?: string | null
+  assigned_account_name_snapshot?: string | null
+  assigned_account_number_snapshot?: string | null
 }
 export type AdminAsset = { id: string; symbol: string; name: string; is_active: boolean; sell_rate_ngn: string | null; sell_rate_published: boolean; homepage_market: boolean }
 export type AdminWallet = { id: string; token_symbol: string; label: string; address: string; is_active: boolean }
 export type AdminBankAccount = { id: string; bank_name: string; account_name: string; account_number: string; is_active: boolean }
 export type AdminOffer = { id: string; offered_by: string; unit_rate_ngn: string; total_ngn: string; note: string | null; status: string; created_at: string }
-export type AdminOrderDetail = { order: AdminOrder; offers: AdminOffer[]; messages: OrderMessage[]; events: Array<{ id: string; event_type: string; actor_type: string; created_at: string }>; financial: { completed_total_ngn: string; realized_profit_ngn: string } | null }
+export type AdminOrderDetail = { order: AdminOrder; offers: AdminOffer[]; messages: OrderMessage[]; events: Array<{ id: string; event_type: string; actor_type: string; created_at: string }>; financial: { completed_total_ngn: string } | null }
 export type AdminOverview = {
   kpis: { new: number; pendingBuy: number; pendingSell: number; total: number; completed: number }
   actionRequired: Array<{ order_code: string; order_type: OrderType; token_symbol: string; quantity: string; status: OrderStatus; created_at: string }>
@@ -50,7 +56,7 @@ export type AdminSettings = Record<string, string>
 export type AssetInput = { symbol?: string; name?: string; isActive?: boolean; sellRateNgn?: string | null; sellRatePublished?: boolean; homepageMarket?: boolean }
 export type WalletInput = { tokenSymbol?: string; label?: string; address?: string; isActive?: boolean }
 export type BankInput = { bankName?: string; accountName?: string; accountNumber?: string; isActive?: boolean }
-export type Report = { range: string; buy_volume_ngn: string; sell_volume_ngn: string; completed_count: number; realized_profit_ngn: string }
+export type Report = { range: string; buy_volume_ngn: string; sell_volume_ngn: string; completed_count: number; total_completed_volume_ngn: string }
 export type AdminSession = { admin: { id: string; email: string }; csrfToken?: string; expiresAt?: string }
 
 export class ApiError extends Error {
@@ -62,8 +68,7 @@ export class ApiError extends Error {
 
 const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 const CSRF_COOKIE = 'mh_csrf'
-const ORDER_TOKEN_KEY = 'maman-haidar:customer-order-token'
-let inMemoryOrderToken: string | null = null
+const TRACKED_ORDERS_KEY = 'maman-haidar:tracked-orders'
 
 function csrfCookie(): string | null {
   if (typeof document === 'undefined') return null
@@ -119,7 +124,7 @@ export const api = {
   adminAcceptOffer: (orderCode: string, offerId: string) => request<{ status: OrderStatus }>(`/admin/orders/${encodeURIComponent(orderCode)}/accept-offer`, { method: 'POST', body: { offerId }, adminMutation: true }),
   assignInstructions: (orderCode: string, input: { walletId?: string; bankAccountId?: string }) => request(`/admin/orders/${encodeURIComponent(orderCode)}/assign-instructions`, { method: 'POST', body: input, adminMutation: true }),
   verifyIncoming: (orderCode: string, verificationReference: string, note: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/verify-incoming`, { method: 'POST', body: { verificationReference, note }, adminMutation: true }),
-  confirmFulfillment: (orderCode: string, completedTotalNgn: string, realizedProfitNgn: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/confirm-fulfillment`, { method: 'POST', body: { completedTotalNgn, realizedProfitNgn }, adminMutation: true }),
+  confirmFulfillment: (orderCode: string, completedTotalNgn: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/confirm-fulfillment`, { method: 'POST', body: { completedTotalNgn }, adminMutation: true }),
   adminCancel: (orderCode: string, reason: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/cancel`, { method: 'POST', body: { reason }, adminMutation: true }),
   adminMessage: (orderCode: string, body: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/messages`, { method: 'POST', body: { body }, adminMutation: true }),
   adminAssets: () => request<{ assets: AdminAsset[] }>('/admin/assets'),
@@ -134,21 +139,27 @@ export const api = {
   adminSettings: () => request<{ settings: AdminSettings }>('/admin/settings'),
   saveSettings: (settings: AdminSettings) => request<{ settings: AdminSettings }>('/admin/settings', { method: 'PATCH', body: { settings }, adminMutation: true }),
   report: (range: 'today' | '7d' | '30d' | 'all') => request<Report>(`/admin/reports?range=${range}`),
+  pushConfig: () => request<{ enabled: boolean; publicKey: string | null }>('/admin/push/config'),
+  pushSubscribe: (subscription: PushSubscriptionJSON) => request('/admin/push/subscribe', { method: 'POST', body: subscription, adminMutation: true }),
+  pushUnsubscribe: (endpoint: string) => request<void>('/admin/push/subscribe', { method: 'DELETE', body: { endpoint }, adminMutation: true }),
+  pushTest: () => request('/admin/push/test', { method: 'POST', body: {}, adminMutation: true }),
 }
 
-export function saveCustomerOrderToken(token: string): void {
-  inMemoryOrderToken = token
-  if (typeof window !== 'undefined') window.sessionStorage.setItem(ORDER_TOKEN_KEY, token)
+export function getTrackedOrders(): TrackedOrder[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const value = JSON.parse(window.localStorage.getItem(TRACKED_ORDERS_KEY) ?? '[]') as TrackedOrder[]
+    return Array.isArray(value) ? value.filter((order) => order && typeof order.orderCode === 'string' && typeof order.customerToken === 'string') : []
+  } catch { return [] }
 }
-export function getCustomerOrderToken(): string | null {
-  if (inMemoryOrderToken) return inMemoryOrderToken
-  if (typeof window === 'undefined') return null
-  inMemoryOrderToken = window.sessionStorage.getItem(ORDER_TOKEN_KEY)
-  return inMemoryOrderToken
+export function saveTrackedOrder(order: TrackedOrder): void {
+  if (typeof window === 'undefined') return
+  const orders = getTrackedOrders().filter((saved) => saved.orderCode !== order.orderCode)
+  window.localStorage.setItem(TRACKED_ORDERS_KEY, JSON.stringify([order, ...orders]))
 }
-export function clearCustomerOrderToken(): void {
-  inMemoryOrderToken = null
-  if (typeof window !== 'undefined') window.sessionStorage.removeItem(ORDER_TOKEN_KEY)
+export function removeTrackedOrder(orderCode: string): void {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(TRACKED_ORDERS_KEY, JSON.stringify(getTrackedOrders().filter((order) => order.orderCode !== orderCode)))
 }
 export function shouldPauseChatPolling(): boolean {
   return typeof document !== 'undefined' && document.visibilityState !== 'visible'

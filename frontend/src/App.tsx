@@ -11,7 +11,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.lang = locale === 'ha' ? 'ha' : 'en'
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#091310' : '#F7F6F2')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#091310' : '#0F3D2E')
     document.title = 'MAMAN HAIDAR — Digital Asset OTC'
   }, [locale, theme])
 

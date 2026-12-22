@@ -14,6 +14,14 @@ export function formatNaira(value: string | number | null | undefined): string {
   return `₦${parsed.toLocaleString('en-NG', { maximumFractionDigits: 2 })}`
 }
 
+export function formatRateNaira(value: string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '—'
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return '—'
+  const hasFraction = String(value).includes('.')
+  return `₦${parsed.toLocaleString('en-NG', { minimumFractionDigits: hasFraction ? 2 : 0, maximumFractionDigits: 2 })}`
+}
+
 export function formatQuantity(value: string | number): string {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed.toLocaleString('en-NG', { maximumFractionDigits: 8 }) : String(value)
@@ -88,7 +96,7 @@ export function Header({
           <span aria-hidden="true">|</span>
           <button type="button" className={locale === 'ha' ? 'selected' : ''} aria-pressed={locale === 'ha'} onClick={() => setLocale('ha')}>HA</button>
         </div>
-        <a className="role-switch" href={admin ? '/' : '/admin'}>{t(locale, admin ? 'customerPortal' : 'adminPortal')}</a>
+        {admin && <a className="role-switch" href="/">{t(locale, 'customerPortal')}</a>}
         <button className="icon-button theme-button" type="button" aria-label={`${t(locale, 'theme')}: ${t(locale, theme)}`} aria-pressed={theme === 'dark'} onClick={toggleTheme}>{theme === 'dark' ? '☼' : '◐'}</button>
       </div>
     </header>
@@ -108,7 +116,7 @@ export function BottomNav({
         <button key={tab} className={`nav-item${current === tab ? ' active' : ''}`} type="button" aria-current={current === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
           <span className="nav-icon" aria-hidden="true">{navIcon(tab)}</span>
           <span>{t(locale, tab)}</span>
-          {admin && tab === 'orders' && badgeCount > 0 && <span className="nav-badge">{badgeCount > 99 ? '99+' : badgeCount}</span>}
+          {((admin && tab === 'orders') || (!admin && tab === 'track')) && badgeCount > 0 && <span className="nav-badge">{badgeCount > 99 ? '99+' : badgeCount}</span>}
         </button>
       ))}
     </nav>
