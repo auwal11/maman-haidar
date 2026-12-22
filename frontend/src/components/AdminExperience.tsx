@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { api, isColdStart, shouldPauseChatPolling, type AdminAsset, type AdminBankAccount, type AdminOrder, type AdminWallet, type AssetInput, type OrderStatus, type OrderType, type Report } from '../lib/api'
+import { api, isColdStart, shouldPauseChatPolling, type AdminAsset, type AdminBankAccount, type AdminOrder, type AdminOffer, type AdminWallet, type AssetInput, type OrderStatus, type OrderType, type Report, type AdminNotificationSnapshot } from '../lib/api'
 import { t, type Locale } from '../lib/copy'
-import { BottomNav, BottomSheet, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, formatNaira, formatQuantity, formatRateNaira, type AdminTab } from './ui'
+import { BottomNav, BottomSheet, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type AdminTab } from './ui'
+
+type AdminLiveAlert = { id: string; orderCode: string; orderType: OrderType; symbol: string; quantity: string; kind: 'newOrder' | 'customerMessage' | 'counterOffer' | 'paymentNote'; createdAt: string }
 
 export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
   const session = useSWR('admin-session', api.adminMe, { shouldRetryOnError: false, revalidateOnFocus: true })
@@ -14,6 +16,13 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   const [refreshing, setRefreshing] = useState(false)
   const [globalError, setGlobalError] = useState('')
   const [signOutBusy, setSignOutBusy] = useState(false)
+  const [liveAlerts, setLiveAlerts] = useState<AdminLiveAlert[]>([])
+  const [unreadAlertIds, setUnreadAlertIds] = useState<string[]>([])
+  const [liveToast, setLiveToast] = useState<AdminLiveAlert | null>(null)
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const [alertsMuted, setAlertsMuted] = useState(false)
+  const notificationBaseline = useRef<Map<string, AdminNotificationSnapshot> | null>(null)
+  const audioContext = useRef<AudioContext | null>(null)
   useEffect(() => {
     if (!authorized) return
     const order = new URLSearchParams(window.location.search).get('order')
@@ -21,15 +30,72 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   }, [authorized])
   const overview = useSWR(authorized ? 'admin-overview' : null, api.adminOverview, { refreshInterval: 7000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   const orders = useSWR(authorized ? 'admin-orders' : null, () => api.adminOrders(), { refreshInterval: 7000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
+  const notifications = useSWR(authorized ? 'admin-notifications' : null, api.adminNotifications, { refreshInterval: 5000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   const assets = useSWR(authorized ? 'admin-assets' : null, api.adminAssets, { revalidateOnFocus: true, shouldRetryOnError: false })
   const wallets = useSWR(authorized ? 'admin-wallets' : null, api.adminWallets, { revalidateOnFocus: true, shouldRetryOnError: false })
   const banks = useSWR(authorized ? 'admin-banks' : null, api.adminBanks, { revalidateOnFocus: true, shouldRetryOnError: false })
   const settings = useSWR(authorized ? 'admin-settings' : null, api.adminSettings, { revalidateOnFocus: true, shouldRetryOnError: false })
 
+  useEffect(() => {
+    const currentRows = notifications.data?.orders
+    if (!currentRows) return
+    const current = new Map(currentRows.map((order) => [order.order_code, order]))
+    const previous = notificationBaseline.current
+    notificationBaseline.current = current
+    if (!previous) return
+    const arriving: AdminLiveAlert[] = []
+    for (const order of currentRows) {
+      const before = previous.get(order.order_code)
+      const base = { orderCode: order.order_code, orderType: order.order_type, symbol: order.token_symbol, quantity: order.quantity, createdAt: new Date().toISOString() }
+      if (!before) arriving.push({ ...base, id: `order-${order.order_code}`, kind: 'newOrder' })
+      const paymentNoteChanged = Boolean(order.latest_payment_note_id && order.latest_payment_note_id !== before?.latest_payment_note_id)
+      if (paymentNoteChanged) arriving.push({ ...base, id: `payment-${order.order_code}-${order.latest_payment_note_id}`, kind: 'paymentNote' })
+      if (order.latest_customer_message_id && order.latest_customer_message_id !== before?.latest_customer_message_id && !paymentNoteChanged) arriving.push({ ...base, id: `message-${order.order_code}-${order.latest_customer_message_id}`, kind: 'customerMessage' })
+      if (order.latest_customer_offer_id && order.latest_customer_offer_id !== before?.latest_customer_offer_id) arriving.push({ ...base, id: `offer-${order.order_code}-${order.latest_customer_offer_id}`, kind: 'counterOffer' })
+    }
+    if (!arriving.length) return
+    const next = arriving
+    setLiveAlerts((existing) => [...next, ...existing].filter((alert, index, all) => all.findIndex((candidate) => candidate.id === alert.id) === index).slice(0, 24))
+    setUnreadAlertIds((existing) => [...next.map((alert) => alert.id), ...existing].slice(0, 99))
+    setLiveToast(next[0])
+    const toastId = next[0].id
+    window.setTimeout(() => setLiveToast((currentToast) => currentToast?.id === toastId ? null : currentToast), 6500)
+    if (!alertsMuted) {
+      playAlertTone()
+      try { if (typeof navigator.vibrate === 'function') navigator.vibrate([120, 60, 120]) } catch { /* vibration is optional */ }
+    }
+  }, [notifications.data?.orders, alertsMuted])
+
+  function primeAlertAudio() {
+    try {
+      const Context = window.AudioContext
+      if (!Context) return
+      audioContext.current ??= new Context()
+      void audioContext.current.resume().catch(() => undefined)
+    } catch { /* audio is optional */ }
+  }
+
+  function playAlertTone() {
+    try {
+      const context = audioContext.current
+      if (!context || context.state !== 'running') return
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      oscillator.type = 'sine'
+      oscillator.frequency.setValueAtTime(740, context.currentTime)
+      oscillator.frequency.setValueAtTime(990, context.currentTime + 0.08)
+      gain.gain.setValueAtTime(0.0001, context.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.045, context.currentTime + 0.025)
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.24)
+      oscillator.connect(gain); gain.connect(context.destination)
+      oscillator.start(); oscillator.stop(context.currentTime + 0.25)
+    } catch { /* notifications remain available without audio */ }
+  }
+
   async function refreshAll() {
     setRefreshing(true)
     setGlobalError('')
-    try { await Promise.all([overview.mutate(), orders.mutate(), assets.mutate(), wallets.mutate(), banks.mutate(), settings.mutate()]) }
+    try { await Promise.all([overview.mutate(), orders.mutate(), notifications.mutate(), assets.mutate(), wallets.mutate(), banks.mutate(), settings.mutate()]) }
     catch { setGlobalError('cold') }
     finally { setRefreshing(false) }
   }
@@ -50,6 +116,7 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   return (
     <div className="app-shell app-admin">
       <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} admin onRefresh={() => void refreshAll()} refreshing={refreshing} />
+      <AdminNotificationCenter locale={locale} alerts={liveAlerts} unreadIds={unreadAlertIds} toast={liveToast} open={alertsOpen} muted={alertsMuted} onToggleOpen={() => { setAlertsOpen((current) => !current); primeAlertAudio() }} onToggleSound={() => { primeAlertAudio(); setAlertsMuted((current) => !current) }} onDismissToast={() => setLiveToast(null)} onSelect={(alert) => { setSelectedOrder(alert.orderCode); setAlertsOpen(false); setLiveToast(null); setUnreadAlertIds((current) => current.filter((id) => id !== alert.id)) }} />
       <main className="page-content admin-content" key={tab}>
         {globalError && <InlineNotice tone={globalError === 'cold' ? 'warning' : 'error'} onRetry={globalError === 'cold' ? () => void refreshAll() : undefined} retryLabel={t(locale, 'retry')}>{t(locale, globalError === 'cold' ? 'coldStart' : 'genericError')}</InlineNotice>}
         {hasColdStart && <InlineNotice tone="warning" onRetry={() => void refreshAll()} retryLabel={t(locale, 'retry')}>{t(locale, 'coldStart')}</InlineNotice>}
@@ -209,6 +276,16 @@ function Setup({ locale, wallets, banks, settings, onRefresh, onSignOut, signOut
   </section>
 }
 
+function AdminNotificationCenter({ locale, alerts, unreadIds, toast, open, muted, onToggleOpen, onToggleSound, onDismissToast, onSelect }: { locale: Locale; alerts: AdminLiveAlert[]; unreadIds: string[]; toast: AdminLiveAlert | null; open: boolean; muted: boolean; onToggleOpen: () => void; onToggleSound: () => void; onDismissToast: () => void; onSelect: (alert: AdminLiveAlert) => void }) {
+  const title = (alert: AdminLiveAlert) => t(locale, alert.kind === 'newOrder' ? 'alertNewOrder' : alert.kind === 'customerMessage' ? 'alertCustomerMessage' : alert.kind === 'counterOffer' ? 'alertCounterOffer' : 'alertPaymentNote').replace('{type}', alert.orderType)
+  const subtitle = (alert: AdminLiveAlert) => `${formatQuantity(alert.quantity)} ${alert.symbol} — ${t(locale, 'tapToOpen')}`
+  return <aside className="admin-live-alerts" aria-label={t(locale, 'orderAlerts')}>
+    <div className="admin-alert-controls"><button className="alert-bell" type="button" aria-label={`${t(locale, 'orderAlerts')} · ${unreadIds.length}`} aria-expanded={open} aria-controls="admin-alert-feed" onClick={onToggleOpen}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>{unreadIds.length > 0 && <span className="alert-count">{unreadIds.length > 99 ? '99+' : unreadIds.length}</span>}</button><button className="alert-sound" type="button" aria-pressed={!muted} onClick={onToggleSound}>{muted ? t(locale, 'notificationSoundOff') : t(locale, 'notificationSoundOn')}</button></div>
+    {open && <div className="notification-dropdown" id="admin-alert-feed"><div className="notification-dropdown-heading"><strong>{t(locale, 'orderAlerts')}</strong><span className="count-badge mono">{unreadIds.length}</span></div>{alerts.length ? alerts.map((alert) => <button type="button" className={`notification-item${unreadIds.includes(alert.id) ? ' unread' : ''}`} key={alert.id} onClick={() => onSelect(alert)}><span className="notification-item-copy"><strong>{title(alert)} · {alert.orderCode}</strong><small>{subtitle(alert)}</small></span>{unreadIds.includes(alert.id) && <i aria-label={t(locale, 'unreadNotifications')} />}</button>) : <p className="notification-empty">{t(locale, 'noRecentNotifications')}</p>}</div>}
+    {toast && <div className="live-alert-toast" role="status"><button type="button" className="live-alert-open" onClick={() => onSelect(toast)}><span className="alert-toast-mark" aria-hidden="true">✓</span><span className="notification-item-copy"><strong>{title(toast)} · {toast.orderCode}</strong><small>{subtitle(toast)}</small></span></button><button type="button" className="confirmation-dismiss" aria-label={t(locale, 'dismiss')} onClick={onDismissToast}>×</button></div>}
+  </aside>
+}
+
 function decodeVapidKey(value: string): ArrayBuffer {
   const padding = '='.repeat((4 - value.length % 4) % 4)
   const decoded = atob(value.replace(/-/g, '+').replace(/_/g, '/') + padding)
@@ -287,15 +364,26 @@ function BankSheet({ locale, onClose, onSaved }: { locale: Locale; onClose: () =
   return <BottomSheet title={t(locale, 'addBank')} onClose={onClose} locale={locale}><form className="sheet-form" onSubmit={save} noValidate><Field label={t(locale, 'bankName')}><input className="form-control" value={bankName} onChange={(event) => setBankName(event.target.value)} maxLength={150} /></Field><Field label={t(locale, 'accountName')}><input className="form-control" value={accountName} onChange={(event) => setAccountName(event.target.value)} maxLength={200} /></Field><Field label={t(locale, 'accountNumber')}><input className="form-control mono" inputMode="numeric" value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} maxLength={50} /></Field>{error && <InlineNotice tone="error">{t(locale, error === 'required' ? 'errorRequired' : 'genericError')}</InlineNotice>}<Button type="submit" busy={busy} busyLabel={t(locale, 'saving')}>{t(locale, 'save')}<span aria-hidden="true">→</span></Button></form></BottomSheet>
 }
 
+function AdminOfferEventCard({ offer, quantity, symbol, locale }: { offer: AdminOffer; quantity: string; symbol: string; locale: Locale }) {
+  const status = offer.status === 'PENDING' ? t(locale, 'pending') : offer.status === 'ACCEPTED' ? t(locale, 'agreed') : t(locale, 'offerSuperseded')
+  const time = new Date(offer.created_at).toLocaleTimeString(locale === 'ha' ? 'ha-NG' : 'en-NG', { hour: 'numeric', minute: '2-digit' })
+  return <article className="offer-event-card"><span className="message-kind-badge">{t(locale, 'offer')} · {offer.offered_by === 'CUSTOMER' ? t(locale, 'customerPortal') : 'MAMAN HAIDAR'}</span><strong className="mono">{formatRateNaira(offer.unit_rate_ngn)} × {formatQuantity(quantity)} {symbol} = {formatNaira(offer.total_ngn)}</strong><span className="offer-event-status">{status}</span>{offer.note && <p>{offer.note}</p>}<time dateTime={offer.created_at}>{time}</time></article>
+}
+
 function AdminMessageBubble({ message, locale }: { message: import('../lib/api').OrderMessage; locale: Locale }) {
   let payout: { kind?: string; bankName?: string; accountNumber?: string; accountName?: string } | null = null
   try { const parsed = JSON.parse(message.body); if (parsed?.kind === 'PAYOUT_BANK') payout = parsed } catch { /* message is regular text */ }
   const paymentNote = message.message_type === 'TRANSACTION_REFERENCE' || message.messageType === 'TRANSACTION_REFERENCE'
-  return <div className={`chat-bubble bubble-${message.sender.toLowerCase()}`}><small>{message.sender === 'ADMIN' ? 'MAMAN HAIDAR' : message.sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{!payout && <p>{message.body}</p>}</div>
+  const offerEvent = message.message_type === 'OFFER' || message.messageType === 'OFFER'
+  const side = message.sender === 'SYSTEM' ? 'system' : message.sender === 'ADMIN' ? 'outgoing' : 'incoming'
+  const sender = message.sender === 'ADMIN' ? 'MAMAN HAIDAR' : message.sender === 'CUSTOMER' ? t(locale, 'customerPortal') : t(locale, 'system')
+  const timestamp = message.created_at ?? message.createdAt
+  const time = timestamp ? new Date(timestamp).toLocaleTimeString(locale === 'ha' ? 'ha-NG' : 'en-NG', { hour: 'numeric', minute: '2-digit' }) : ''
+  return <article className={`chat-bubble bubble-${side}${paymentNote || offerEvent || payout ? ' bubble-event' : ''}`}><small>{sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{offerEvent && <span className="message-kind-badge offer-badge">{t(locale, 'offer')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{!payout && <p>{message.body}</p>}{time && <time dateTime={timestamp}>{time}</time>}</article>
 }
 
 function OrderSheet({ orderCode, locale, wallets, banks, onClose, refresh }: { orderCode: string; locale: Locale; wallets: AdminWallet[]; banks: AdminBankAccount[]; onClose: () => void; refresh: () => Promise<void> }) {
-  const detail = useSWR(`admin-order:${orderCode}`, () => api.adminOrder(orderCode), { refreshInterval: 2500, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
+  const detail = useSWR(`admin-order:${orderCode}`, () => api.adminOrder(orderCode), { refreshInterval: 5000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   const [quote, setQuote] = useState('')
   const [selectedWallet, setSelectedWallet] = useState('')
   const [selectedBank, setSelectedBank] = useState('')
@@ -308,11 +396,14 @@ function OrderSheet({ orderCode, locale, wallets, banks, onClose, refresh }: { o
   const [copiedOrderId, setCopiedOrderId] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
   const [message, setMessage] = useState('')
+  const chatLogRef = useRef<HTMLDivElement>(null)
+  const messageInputRef = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const data = detail.data
   useEffect(() => { if (data?.order.agreed_total_ngn && !completedTotal) setCompletedTotal(data.order.agreed_total_ngn) }, [data?.order.agreed_total_ngn, completedTotal])
+  useEffect(() => { const log = chatLogRef.current; if (log) log.scrollTop = log.scrollHeight }, [data?.messages.length, data?.offers.length])
   async function perform(key: string, action: () => Promise<unknown>) {
     setBusy(key); setError(''); setSuccess('')
     try { await action(); setSuccess(key); await Promise.all([detail.mutate(), refresh()]); window.setTimeout(() => setSuccess(''), 1400) }
@@ -327,45 +418,50 @@ function OrderSheet({ orderCode, locale, wallets, banks, onClose, refresh }: { o
   const hasPublishedSellRate = order.order_type === 'SELL' && order.sell_rate_snapshot_ngn !== null
   const completedTotalDeviates = Number(order.agreed_total_ngn) > 0 && Math.abs(Number(completedTotal) - Number(order.agreed_total_ngn)) / Number(order.agreed_total_ngn) > 0.1
   const customerDigits = order.whatsapp_e164.replace(/\D/g, '')
-  const whatsappSummary = encodeURIComponent(`Order ID: ${order.order_code}\nType: ${order.order_type}\\nToken: ${order.token_symbol}\\nQuantity: ${order.quantity}`)
+  const whatsappSummary = encodeURIComponent(`Order ID: ${order.order_code}\nType: ${order.order_type}\nToken: ${order.token_symbol}\nQuantity: ${order.quantity}`)
   const customerWhatsappUrl = `https://wa.me/${customerDigits}?text=${whatsappSummary}`
   const isClosed = ['COMPLETED', 'CANCELLED'].includes(order.status)
+  const canCancel = ['NEW', 'QUOTED'].includes(order.status)
+  const isHistorical = isClosed
   const activeWallets = wallets.filter((wallet) => wallet.is_active && wallet.token_symbol === order.token_symbol)
   const activeBanks = banks.filter((bank) => bank.is_active)
   const resolvedWallet = selectedWallet || (activeWallets.length === 1 ? activeWallets[0].id : '')
   const resolvedBank = selectedBank || (activeBanks.length === 1 ? activeBanks[0].id : '')
   const realStatus = order.status as OrderStatus
+  const chatEvents = [
+    ...data.offers.map((offer) => ({ kind: 'offer' as const, id: `offer-${offer.id}`, createdAt: offer.created_at, offer })),
+    ...data.messages.map((message) => ({ kind: 'message' as const, id: message.id, createdAt: message.created_at ?? message.createdAt ?? '', message })),
+  ].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
 
-  return <BottomSheet title={`${order.order_type} · ${order.token_symbol}`} subtitle={`${formatQuantity(order.quantity)} ${order.token_symbol} · ${order.whatsapp_e164}`} onClose={onClose} locale={locale}>
+  return <BottomSheet title={`${order.order_type} · ${order.token_symbol}`} subtitle={`${order.order_code} · ${formatQuantity(order.quantity)} ${order.token_symbol} · ${order.whatsapp_e164}`} onClose={onClose} locale={locale} headerActions={<div className="modal-header-actions"><Button variant="outline" className="small-button" onClick={() => { void navigator.clipboard.writeText(order.order_code); setCopiedOrderId(true); window.setTimeout(() => setCopiedOrderId(false), 1500) }}>{copiedOrderId ? t(locale, 'copied') : t(locale, 'copyId')}</Button><a className="header-whatsapp" href={customerWhatsappUrl} target="_blank" rel="noreferrer"><WhatsAppIcon />{t(locale, 'whatsappCustomer')}</a></div>}>
     <div className="admin-order-detail">
-      <div className="order-summary-heading"><div><small>{t(locale, 'orderId')}</small><strong className="mono">{order.order_code}</strong></div><div className="order-header-actions"><Button variant="outline" className="small-button" onClick={() => { void navigator.clipboard.writeText(order.order_code); setCopiedOrderId(true); window.setTimeout(() => setCopiedOrderId(false), 1500) }}>{copiedOrderId ? t(locale, 'copied') : t(locale, 'copyId')}</Button><StatusPill status={realStatus} locale={locale} /></div></div>
-      <a className="button button-primary whatsapp-admin" href={customerWhatsappUrl} target="_blank" rel="noreferrer">{t(locale, 'whatsappCustomer')}<span aria-hidden="true">↗</span></a>
+      <div className="order-summary-heading"><div><small>{t(locale, 'orderId')}</small><strong className="mono">{order.order_code}</strong></div><StatusPill status={realStatus} locale={locale} /></div>
       {hasPublishedSellRate && <span className="locked-rate-badge">{t(locale, 'lockedPublishedRate')}: {formatRateNaira(order.sell_rate_snapshot_ngn)} / {order.token_symbol}</span>}
-      <dl className="detail-grid"><div><dt>{t(locale, 'token')}</dt><dd className="mono">{formatQuantity(order.quantity)} {order.token_symbol}</dd></div>{order.initial_estimated_total_ngn && <div><dt>{t(locale, 'initialEstimate')}</dt><dd className="mono">{formatNaira(order.initial_estimated_total_ngn)}</dd></div>}{order.agreed_total_ngn && <div><dt>{t(locale, 'lockedTerms')}</dt><dd className="mono math-equation">{formatRateNaira(order.agreed_unit_rate_ngn)} × {formatQuantity(order.quantity)} = {formatNaira(order.agreed_total_ngn)}</dd></div>}</dl>
+      <dl className="detail-grid"><div><dt>{t(locale, 'token')}</dt><dd className="mono">{formatQuantity(order.quantity)} {order.token_symbol}</dd></div>{order.initial_estimated_total_ngn && <div><dt>{t(locale, 'initialEstimate')}</dt><dd className="mono">{formatNaira(order.initial_estimated_total_ngn)}</dd></div>}{order.agreed_total_ngn && <div className="agreed-price"><dt>{t(locale, 'lockedTerms')}</dt><dd className="mono math-equation">{formatRateNaira(order.agreed_unit_rate_ngn)} × {formatQuantity(order.quantity)} = {formatNaira(order.agreed_total_ngn)}</dd></div>}</dl>
       {error && <InlineNotice tone={error === 'cold' ? 'warning' : 'error'} onRetry={error === 'cold' ? () => void detail.mutate() : undefined} retryLabel={t(locale, 'retry')}>{t(locale, error === 'cold' ? 'coldStart' : error === 'csrf' ? 'csrfError' : error === 'conflict' ? 'conflict' : 'genericError')}</InlineNotice>}
-      {success && !(success === 'fulfill' && order.status === 'COMPLETED') && <InlineNotice tone="success">{t(locale, 'updateOrder')} ✓</InlineNotice>}
+      {success && !(success === 'fulfill' && order.status === 'COMPLETED') && <InlineNotice tone="success">{t(locale, 'orderUpdated')} ✓</InlineNotice>}
 
-      <section className="detail-section"><SectionTitle title={t(locale, 'conversation')} action={<span className="live-chip"><i /> {t(locale, 'live')}</span>} />
-        <div className="chat-log admin-chat-log">{data.messages.map((entry) => <AdminMessageBubble key={entry.id} message={entry} locale={locale} />)}{!data.messages.length && <p className="chat-empty">{t(locale, 'noMessages')}</p>}</div>
-        {!isClosed && <div className="chat-composer"><textarea className="form-control chat-input" rows={2} value={message} maxLength={4000} onChange={(event) => setMessage(event.target.value)} placeholder={t(locale, 'messagePlaceholder')} /><Button className="send-button" disabled={!message.trim() || Boolean(busy)} busy={busy === 'message'} busyLabel={t(locale, 'updateOrder')} state={success === 'message' ? 'success' : undefined} onClick={() => void perform('message', async () => { await api.adminMessage(order.order_code, message.trim()); setMessage('') })}>{t(locale, 'send')}</Button></div>}
+      <section className="detail-section"><div className="chat-heading"><h2><span className="chat-heading-icon" aria-hidden="true">◌</span>{t(locale, 'messages')}</h2><span className="live-chip"><i /> {t(locale, 'live')}</span></div>
+        <div className="chat-log admin-chat-log" ref={chatLogRef} aria-live="polite">{chatEvents.map((event) => event.kind === 'offer' ? <AdminOfferEventCard key={event.id} offer={event.offer} quantity={order.quantity} symbol={order.token_symbol} locale={locale} /> : <AdminMessageBubble key={event.id} message={event.message} locale={locale} />)}{!chatEvents.length && <p className="chat-empty"><span className="chat-empty-icon" aria-hidden="true">◌</span>{t(locale, 'noMessages')}</p>}</div>
+        {!isClosed && <div className="chat-composer"><textarea ref={messageInputRef} className="form-control chat-input" rows={1} value={message} maxLength={4000} onChange={(event) => { setMessage(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 112)}px` }} placeholder={t(locale, 'messagePlaceholder')} /><Button className="send-button" aria-label={t(locale, 'send')} disabled={!message.trim() || Boolean(busy)} busy={busy === 'message'} busyLabel={t(locale, 'sendingMessage')} state={success === 'message' ? 'success' : undefined} onClick={() => void perform('message', async () => { await api.adminMessage(order.order_code, message.trim()); setMessage(''); if (messageInputRef.current) messageInputRef.current.style.height = 'auto' })}>↑</Button></div>}
       </section>
 
-      {canOffer && <section className="detail-section"><SectionTitle title={pendingOffer?.offered_by === 'CUSTOMER' ? t(locale, 'counter') : t(locale, 'sendQuote')} />
-        {pendingOffer && <div className="offer-preview offer-preview-calm"><strong className="mono">{formatRateNaira(pendingOffer.unit_rate_ngn)} × {formatQuantity(order.quantity)} = {formatNaira(pendingOffer.total_ngn)}</strong><small>{pendingOffer.offered_by === 'CUSTOMER' ? (locale === 'en' ? 'Customer offer' : 'Tayin abokin ciniki') : t(locale, 'pending')}</small>{pendingOffer.offered_by === 'CUSTOMER' && <Button variant="outline" className="small-button" busy={busy === 'accept-offer'} busyLabel={t(locale, 'updateOrder')} onClick={() => void perform('accept-offer', () => api.adminAcceptOffer(order.order_code, pendingOffer.id))}>{t(locale, 'accept')} · {formatNaira(pendingOffer.total_ngn)}</Button>}</div>}
-        <Field label={t(locale, 'unitRate')}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={quote} onChange={(event) => setQuote(event.target.value)} /></Field><p className="math-preview mono">{quote ? `${formatRateNaira(quote)} × ${formatQuantity(order.quantity)} = ${formatNaira(Number(quote) * Number(order.quantity))}` : '—'}</p><Button disabled={!quote || Number(quote) <= 0 || Boolean(busy)} busy={busy === 'quote'} busyLabel={t(locale, 'updateOrder')} onClick={() => void perform('quote', async () => { await api.adminOffer(order.order_code, quote); setQuote('') })}>{pendingOffer?.offered_by === 'CUSTOMER' ? t(locale, 'counter') : t(locale, 'sendQuote')}<span aria-hidden="true">→</span></Button>
-      </section>}
+      {isHistorical ? <section className="active-step-card historical-record"><span className="history-label">{t(locale, 'historicalRecord')}</span><strong>{t(locale, `status_${realStatus}` as never)}</strong>{(order.assigned_wallet_address_snapshot || order.assigned_bank_name_snapshot) && <div className="assignment-summary">{order.assigned_wallet_address_snapshot ? <><span>{order.assigned_wallet_label_snapshot} · {order.token_symbol}</span><span className="mono">{order.assigned_wallet_address_snapshot}</span></> : <><span>{order.assigned_bank_name_snapshot}</span><span>{order.assigned_account_name_snapshot}</span><span className="mono">{order.assigned_account_number_snapshot}</span></>}</div>}{data.financial && <span>{t(locale, 'completedTotal')}: <strong className="mono">{formatNaira(data.financial.completed_total_ngn)}</strong></span>}</section>
+        : canOffer ? <section className="detail-section active-admin-step"><SectionTitle title={pendingOffer?.offered_by === 'CUSTOMER' ? t(locale, 'counter') : t(locale, 'sendQuote')} />
+          {pendingOffer && <div className="offer-preview offer-preview-calm"><strong className="mono">{formatRateNaira(pendingOffer.unit_rate_ngn)} × {formatQuantity(order.quantity)} = {formatNaira(pendingOffer.total_ngn)}</strong><small>{pendingOffer.offered_by === 'CUSTOMER' ? (locale === 'en' ? 'Customer offer' : 'Tayin abokin ciniki') : t(locale, 'pending')}</small>{pendingOffer.offered_by === 'CUSTOMER' ? <Button variant="outline" className="small-button" busy={busy === 'accept-offer'} busyLabel={t(locale, 'accepting')} onClick={() => void perform('accept-offer', () => api.adminAcceptOffer(order.order_code, pendingOffer.id))}>{t(locale, 'accept')} · {formatNaira(pendingOffer.total_ngn)}</Button> : <span className="waiting-pill">{t(locale, 'pending')}</span>}</div>}
+          <details className="step-disclosure"><summary>{pendingOffer?.offered_by === 'CUSTOMER' ? t(locale, 'counter') : t(locale, 'sendQuote')}</summary><div className="disclosure-panel"><Field label={t(locale, 'unitRate')}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={quote} onChange={(event) => setQuote(event.target.value)} /></Field><p className="math-preview mono">{quote ? `${formatRateNaira(quote)} × ${formatQuantity(order.quantity)} = ${formatNaira(Number(quote) * Number(order.quantity))}` : '—'}</p><Button disabled={!quote || Number(quote) <= 0 || Boolean(busy)} busy={busy === 'quote'} busyLabel={t(locale, 'sendingOffer')} onClick={() => void perform('quote', async () => { await api.adminOffer(order.order_code, quote); setQuote('') })}>{pendingOffer?.offered_by === 'CUSTOMER' ? t(locale, 'counter') : t(locale, 'sendQuote')}</Button></div></details>
+        </section>
+          : (order.status === 'PRICE_AGREED' || (hasPublishedSellRate && order.status === 'NEW')) ? <section className="detail-section active-admin-step"><SectionTitle title={t(locale, 'assignInstructions')} /><Field label={t(locale, order.order_type === 'SELL' ? 'wallet' : 'bank')}>
+            {order.order_type === 'SELL' ? <select className="input-select" value={resolvedWallet} onChange={(event) => setSelectedWallet(event.target.value)}><option value="">{t(locale, 'selectWallet')}</option>{activeWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.token_symbol} · {wallet.label} · {wallet.address.length > 12 ? `${wallet.address.slice(0, 6)}...${wallet.address.slice(-4)}` : wallet.address}</option>)}</select> : <select className="input-select" value={resolvedBank} onChange={(event) => setSelectedBank(event.target.value)}><option value="">{t(locale, 'selectBank')}</option>{activeBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bank_name} · {bank.account_number}</option>)}</select>}
+          </Field><Button disabled={Boolean(busy) || (order.order_type === 'SELL' ? !resolvedWallet : !resolvedBank)} busy={busy === 'assign'} busyLabel={t(locale, 'confirmingWallet')} onClick={() => void perform('assign', () => api.assignInstructions(order.order_code, order.order_type === 'SELL' ? { walletId: resolvedWallet } : { bankAccountId: resolvedBank }))}>{order.order_type === 'SELL' ? t(locale, 'assignWallet') : t(locale, 'assignBank')}</Button></section>
+            : ['INSTRUCTIONS_ASSIGNED', 'INCOMING_VERIFIED'].includes(order.status) ? <>
+              {(order.assigned_wallet_address_snapshot || order.assigned_bank_name_snapshot) && <div className="assignment-summary"><strong>{t(locale, 'assignedSummary')}</strong>{order.assigned_wallet_address_snapshot ? <><span>{order.assigned_wallet_label_snapshot} · {order.token_symbol}</span><span className="mono">{order.assigned_wallet_address_snapshot}</span></> : <><span>{order.assigned_bank_name_snapshot}</span><span>{order.assigned_account_name_snapshot}</span><span className="mono">{order.assigned_account_number_snapshot}</span></>}</div>}
+              {order.status === 'INSTRUCTIONS_ASSIGNED' ? <section className="detail-section active-admin-step"><SectionTitle title={t(locale, 'verifyIncoming')} /><label className="check-row"><input type="checkbox" checked={externalConfirmed} onChange={(event) => setExternalConfirmed(event.target.checked)} /><span>{t(locale, 'externalCheck')}</span></label><Field label={t(locale, 'verificationReference')}><input className="form-control mono" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={200} /></Field><Field label={t(locale, 'verificationNote')}><textarea className="form-control textarea-control" value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} maxLength={1000} /></Field><Button disabled={!externalConfirmed || reference.trim().length < 3 || Boolean(busy)} busy={busy === 'verify'} busyLabel={t(locale, 'verifyingPayment')} onClick={() => void perform('verify', () => api.verifyIncoming(order.order_code, reference.trim(), verificationNote.trim()))}>{t(locale, 'confirmVerify')}</Button></section>
+                : <section className="detail-section active-admin-step"><SectionTitle title={t(locale, 'confirmFulfillment')} /><Field label={t(locale, 'completedTotal')} error={completedTotalError}><input className={`form-control mono${completedTotalError ? ' invalid' : ''}`} type="text" inputMode="decimal" value={completedTotal} onChange={(event) => { const value = event.target.value; setCompletedTotal(value); setConfirmVariance(false); setCompletedTotalError(value && !/^\\d+(?:\\.\\d{1,2})?$/.test(value) ? t(locale, 'amountFormatError') : '') }} /></Field>{completedTotalDeviates && <label className="check-row variance-warning"><input type="checkbox" checked={confirmVariance} onChange={(event) => setConfirmVariance(event.target.checked)} /><span>{t(locale, 'varianceWarning')}</span></label>}<Button disabled={completedTotal === '' || Boolean(completedTotalError) || (completedTotalDeviates && !confirmVariance) || Boolean(busy)} busy={busy === 'fulfill'} busyLabel={t(locale, 'completingOrder')} onClick={() => void perform('fulfill', () => api.confirmFulfillment(order.order_code, completedTotal))}>{t(locale, 'confirmFulfillment')}</Button></section>}
+            </>
+              : <section className="active-step-card"><span className="step-label">{t(locale, 'nextAction')}</span><span>{t(locale, 'instructionWait')}</span></section>}
 
-      {(order.status === 'PRICE_AGREED' || (hasPublishedSellRate && order.status === 'NEW')) && <section className="detail-section"><SectionTitle title={t(locale, 'assignInstructions')} /><Field label={t(locale, order.order_type === 'SELL' ? 'wallet' : 'bank')}>
-        {order.order_type === 'SELL' ? <select className="input-select" value={resolvedWallet} onChange={(event) => setSelectedWallet(event.target.value)}><option value="">{t(locale, 'selectWallet')}</option>{activeWallets.map((wallet) => <option key={wallet.id} value={wallet.id}>{wallet.token_symbol} · {wallet.label} · {wallet.address.length > 12 ? `${wallet.address.slice(0, 6)}...${wallet.address.slice(-4)}` : wallet.address}</option>)}</select> : <select className="input-select" value={resolvedBank} onChange={(event) => setSelectedBank(event.target.value)}><option value="">{t(locale, 'selectBank')}</option>{activeBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.bank_name} · {bank.account_number}</option>)}</select>}
-      </Field><Button disabled={Boolean(busy) || (order.order_type === 'SELL' ? !resolvedWallet : !resolvedBank)} busy={busy === 'assign'} busyLabel={t(locale, 'confirmingWallet')} onClick={() => void perform('assign', () => api.assignInstructions(order.order_code, order.order_type === 'SELL' ? { walletId: resolvedWallet } : { bankAccountId: resolvedBank }))}>{order.order_type === 'SELL' ? t(locale, 'assignWallet') : t(locale, 'assignBank')}<span aria-hidden="true">→</span></Button></section>}
-
-      {order.status !== 'PRICE_AGREED' && (order.assigned_wallet_address_snapshot || order.assigned_bank_name_snapshot) && <div className={`assignment-summary${order.status === 'COMPLETED' ? ' historical-record' : ''}`}><strong>{order.status === 'COMPLETED' ? t(locale, 'historicalRecord') : t(locale, 'assignedSummary')}</strong>{order.assigned_wallet_address_snapshot ? <><span>{order.assigned_wallet_label_snapshot} · {order.token_symbol}</span><span className="mono">{order.assigned_wallet_address_snapshot}</span></> : <><span>{order.assigned_bank_name_snapshot}</span><span>{order.assigned_account_name_snapshot}</span><span className="mono">{order.assigned_account_number_snapshot}</span></>}</div>}
-      {order.status === 'INSTRUCTIONS_ASSIGNED' && <section className="detail-section"><SectionTitle title={t(locale, 'verifyIncoming')} /><label className="check-row"><input type="checkbox" checked={externalConfirmed} onChange={(event) => setExternalConfirmed(event.target.checked)} /><span>{t(locale, 'externalCheck')}</span></label><Field label={t(locale, 'verificationReference')}><input className="form-control mono" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={200} /></Field><Field label={t(locale, 'verificationNote')}><textarea className="form-control textarea-control" value={verificationNote} onChange={(event) => setVerificationNote(event.target.value)} maxLength={1000} /></Field><Button disabled={!externalConfirmed || reference.trim().length < 3 || Boolean(busy)} busy={busy === 'verify'} busyLabel={t(locale, 'verifyingPayment')} onClick={() => void perform('verify', () => api.verifyIncoming(order.order_code, reference.trim(), verificationNote.trim()))}>{t(locale, 'confirmVerify')}</Button></section>}
-
-      {['INSTRUCTIONS_ASSIGNED', 'INCOMING_VERIFIED'].includes(order.status) && !data.financial && <section className="detail-section"><SectionTitle title={t(locale, 'confirmFulfillment')} /><Field label={t(locale, 'completedTotal')} error={completedTotalError}><input className={`form-control mono${completedTotalError ? ' invalid' : ''}`} type="text" inputMode="decimal" value={completedTotal} onChange={(event) => { const value = event.target.value; setCompletedTotal(value); setConfirmVariance(false); setCompletedTotalError(value && !/^\\d+(?:\\.\\d{1,2})?$/.test(value) ? t(locale, 'amountFormatError') : '') }} /></Field>{completedTotalDeviates && <label className="check-row variance-warning"><input type="checkbox" checked={confirmVariance} onChange={(event) => setConfirmVariance(event.target.checked)} /><span>{t(locale, 'varianceWarning')}</span></label>}<Button disabled={completedTotal === '' || Boolean(completedTotalError) || (completedTotalDeviates && !confirmVariance) || Boolean(busy)} busy={busy === 'fulfill'} busyLabel={t(locale, 'updateOrder')} onClick={() => void perform('fulfill', () => api.confirmFulfillment(order.order_code, completedTotal))}>{t(locale, 'confirmFulfillment')}</Button></section>}
-
-      {data.financial && <div className="financial-snapshot"><span>{t(locale, 'completedTotal')}: <strong className="mono">{formatNaira(data.financial.completed_total_ngn)}</strong></span></div>}
-      {!isClosed && <section className="detail-section cancel-detail"><SectionTitle title={t(locale, 'cancelOrder')} /><Field label={t(locale, 'cancelReason')}><textarea className="form-control textarea-control" value={cancelReason} maxLength={1000} onChange={(event) => setCancelReason(event.target.value)} /></Field><Button variant="danger" disabled={cancelReason.trim().length < 3 || Boolean(busy)} busy={busy === 'cancel'} busyLabel={t(locale, 'updateOrder')} onClick={() => void perform('cancel', () => api.adminCancel(order.order_code, cancelReason.trim()))}>{t(locale, 'cancelOrder')}</Button></section>}
+      {canCancel && <details className="step-disclosure cancel-detail"><summary>{t(locale, 'cancelOrder')}</summary><div className="disclosure-panel"><Field label={t(locale, 'cancelReason')}><textarea className="form-control textarea-control" value={cancelReason} maxLength={1000} onChange={(event) => setCancelReason(event.target.value)} /></Field><Button variant="danger" disabled={cancelReason.trim().length < 3 || Boolean(busy)} busy={busy === 'cancel'} busyLabel={t(locale, 'cancelling')} onClick={() => void perform('cancel', () => api.adminCancel(order.order_code, cancelReason.trim()))}>{t(locale, 'cancelOrder')}</Button></div></details>}
     </div>
   </BottomSheet>
 }
