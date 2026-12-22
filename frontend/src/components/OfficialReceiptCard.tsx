@@ -3,13 +3,12 @@ import type { OfficialReceiptSnapshot } from '../lib/api'
 import { BrandMark } from './BrandMark'
 import { Button } from './ui'
 
-type Props = { receipt: OfficialReceiptSnapshot; locale: 'en' | 'ha'; compact?: boolean }
-type Style = 'obsidian' | 'paper'
+type Props = { receipt: OfficialReceiptSnapshot; locale: 'en' | 'ha'; theme: 'light' | 'dark'; compact?: boolean }
 type ReceiptLabels = { [Key in keyof typeof copy.en]: string }
 
 const copy = {
-  en: { official: 'OFFICIAL DIGITAL RECEIPT', verified: 'VERIFIED PAID', payout: 'SELL PAYOUT', delivery: 'BUY DELIVERY', full: 'View Full Receipt', view: 'View Receipt', download: 'Download PNG', share: 'Share to WhatsApp', mask: 'Mask details', show: 'Show full details', close: 'Close receipt', issued: 'Issued', asset: 'Token & quantity', rate: 'Agreed rate', agreed: 'Agreed total', actual: 'Actual amount paid / received', bank: 'Bank details', wallet: 'Assigned wallet', destination: 'Receiving wallet note', note: 'Payment note', paid: 'PAID', orderId: 'Order ID', obsidian: 'Obsidian Card', paper: 'Crisp Paper', businessLine: 'CRYPTO EXCHANGE' },
-  ha: { official: 'RASITIN BIYA NA DIJITAL', verified: 'AN TABBATAR AN BIYA', payout: 'BIYAN SAYARWA', delivery: 'ISAR DA SAYE', full: 'Duba cikakken rasiti', view: 'Duba rasiti', download: 'Sauke PNG', share: 'Aika zuwa WhatsApp', mask: 'Ɓoye bayanai', show: 'Duba cikakkun bayanai', close: 'Rufe rasiti', issued: 'Ranar bayarwa', asset: 'Alama da adadi', rate: 'Farashin da aka amince', agreed: 'Jimillar da aka amince', actual: 'Ainihin kuɗin da aka biya / karɓa', bank: 'Bayanan banki', wallet: 'Walat ɗin da aka ware', destination: 'Bayanin walat mai karɓa', note: 'Bayanin biya', paid: 'AN BIYA', orderId: 'Lambar oda', obsidian: 'Katin Obsidian', paper: 'Takarda mai tsabta', businessLine: 'Musayar Crypto' },
+  en: { official: 'OFFICIAL DIGITAL RECEIPT', verified: 'VERIFIED PAID', payout: 'SELL PAYOUT', delivery: 'BUY DELIVERY', full: 'View Full Receipt', view: 'View Receipt', download: 'Download PNG', share: 'Share to WhatsApp', mask: 'Mask details', show: 'Show full details', close: 'Close receipt', issued: 'Issued', asset: 'Token & quantity', rate: 'Agreed rate', agreed: 'Agreed total', actual: 'Actual amount paid / received', bank: 'Bank details', wallet: 'Assigned wallet', destination: 'Receiving wallet note', note: 'Payment note', paid: 'PAID', orderId: 'Order ID', businessLine: 'CRYPTO EXCHANGE' },
+  ha: { official: 'RASITIN BIYA NA DIJITAL', verified: 'AN TABBATAR AN BIYA', payout: 'BIYAN SAYARWA', delivery: 'ISAR DA SAYE', full: 'Duba cikakken rasiti', view: 'Duba rasiti', download: 'Sauke PNG', share: 'Aika zuwa WhatsApp', mask: 'Ɓoye bayanai', show: 'Duba cikakkun bayanai', close: 'Rufe rasiti', issued: 'Ranar bayarwa', asset: 'Alama da adadi', rate: 'Farashin da aka amince', agreed: 'Jimillar da aka amince', actual: 'Ainihin kuɗin da aka biya / karɓa', bank: 'Bayanan banki', wallet: 'Walat ɗin da aka ware', destination: 'Bayanin walat mai karɓa', note: 'Bayanin biya', paid: 'AN BIYA', orderId: 'Lambar oda', businessLine: 'Musayar Crypto' },
 } as const
 
 function formatNgn(value: string) {
@@ -68,13 +67,13 @@ function drawReceiptBrandMark(context: CanvasRenderingContext2D, x: number, y: n
   context.restore()
 }
 
-function renderReceipt(receipt: OfficialReceiptSnapshot, style: Style, masked: boolean, labels: ReceiptLabels, locale: Props['locale']) {
+function renderReceipt(receipt: OfficialReceiptSnapshot, theme: Props['theme'], masked: boolean, labels: ReceiptLabels, locale: Props['locale']) {
   const canvas = document.createElement('canvas')
   canvas.width = 1200
   canvas.height = 1600
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas unavailable')
-  const dark = style === 'obsidian'
+  const dark = theme === 'dark'
   const colors = dark ? { bg: '#0E131B', panel: '#151C26', text: '#F8FAFC', muted: '#A6B0BF', gold: '#F5A623', goldText: '#F5A623', green: '#10B981', markOutline: '#F5A623', markInk: '#F8FAFC' } : { bg: '#F8F9FB', panel: '#FFFFFF', text: '#0F172A', muted: '#5B6472', gold: '#F5A623', goldText: '#9A5300', green: '#10B981', markOutline: '#0F172A', markInk: '#0F172A' }
   context.fillStyle = colors.bg; context.fillRect(0, 0, canvas.width, canvas.height)
   context.fillStyle = colors.panel; context.beginPath(); context.roundRect(52, 52, 1096, 1496, 40); context.fill()
@@ -135,9 +134,8 @@ function renderReceipt(receipt: OfficialReceiptSnapshot, style: Style, masked: b
   return canvas
 }
 
-export function OfficialReceiptCard({ receipt, locale, compact = false }: Props) {
+export function OfficialReceiptCard({ receipt, locale, theme, compact = false }: Props) {
   const [open, setOpen] = useState(false)
-  const [style, setStyle] = useState<Style>('obsidian')
   const [masked, setMasked] = useState(true)
   const [busy, setBusy] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -162,7 +160,7 @@ export function OfficialReceiptCard({ receipt, locale, compact = false }: Props)
   }, [open])
   const fileName = `MAMAN-HAIDAR-${receipt.orderCode}.png`
   function getBlob() {
-    const canvas = renderReceipt(receipt, style, masked, labels, locale)
+    const canvas = renderReceipt(receipt, theme, masked, labels, locale)
     return new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Could not export receipt')), 'image/png'))
   }
   async function download() {
@@ -187,7 +185,7 @@ export function OfficialReceiptCard({ receipt, locale, compact = false }: Props)
       <span className="receipt-card-meta"><span>{receipt.assetSymbol} · {receipt.quantity}</span><span className="mono">{receipt.receiptNumber}</span></span>
       <span className="receipt-view-link">{labels.full} →</span>
     </button>}
-    {open && <div className="receipt-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}><section ref={dialogRef} className={`receipt-modal receipt-${style}`} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+    {open && <div className="receipt-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false) }}><section ref={dialogRef} className={`receipt-modal receipt-${theme === 'dark' ? 'obsidian' : 'paper'}`} role="dialog" aria-modal="true" aria-labelledby="receipt-title">
       <header className="receipt-modal-header"><div><BrandMark className="receipt-emblem" /><span><strong>MAMAN HAIDAR</strong><small>{labels.businessLine}</small></span></div><button ref={closeRef} className="receipt-close" type="button" onClick={() => setOpen(false)} aria-label={labels.close}>×</button></header>
       <div className="receipt-seal"><span className="receipt-verified-mark">✓</span><strong>{labels.verified}</strong></div>
       <p className="receipt-card-tag">{receipt.type === 'SELL' ? labels.payout : labels.delivery}</p><h2 id="receipt-title">{labels.official}</h2><p className="receipt-number mono">{receipt.receiptNumber}</p>
@@ -198,7 +196,6 @@ export function OfficialReceiptCard({ receipt, locale, compact = false }: Props)
         {receipt.type === 'BUY' && receipt.assignedBank && <div><dt>{labels.bank}</dt><dd>{receipt.assignedBank.bankName}<br />{receipt.assignedBank.accountName}<br /><span className="mono">{masked ? maskAccount(receipt.assignedBank.accountNumber) : receipt.assignedBank.accountNumber}</span></dd></div>}
         {receipt.destinationNote && <div><dt>{labels.destination}</dt><dd>{receipt.destinationNote}</dd></div>}{receipt.paymentNote && <div><dt>{labels.note}</dt><dd>{receipt.paymentNote}</dd></div>}
       </dl>
-      <div className="receipt-style-switch" role="group" aria-label={locale === 'en' ? 'Receipt style' : 'Salon rasiti'}><button type="button" aria-pressed={style === 'obsidian'} className={style === 'obsidian' ? 'selected' : ''} onClick={() => setStyle('obsidian')}>{labels.obsidian}</button><button type="button" aria-pressed={style === 'paper'} className={style === 'paper' ? 'selected' : ''} onClick={() => setStyle('paper')}>{labels.paper}</button></div>
       <button className="receipt-mask-toggle" type="button" aria-pressed={masked} onClick={() => setMasked((value) => !value)}>{masked ? labels.show : labels.mask}</button>
       <div className="receipt-actions"><Button busy={busy} busyLabel={labels.download} onClick={() => void download()}>{labels.download}</Button><Button variant="outline" disabled={busy} onClick={() => void share()}>{labels.share}</Button></div>
     </section></div>}
