@@ -5,7 +5,7 @@ import { t } from '../lib/copy'
 import type { OrderStatus } from '../lib/api'
 
 export type CustomerTab = 'home' | 'buy' | 'sell' | 'track'
-export type AdminTab = 'overview' | 'orders' | 'rates' | 'setup'
+export type AdminTab = 'overview' | 'orders' | 'rates' | 'notices' | 'setup'
 
 export function formatNaira(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === '') return '—'
@@ -104,7 +104,7 @@ export function Header({
 }
 
 const customerNav: CustomerTab[] = ['home', 'buy', 'sell', 'track']
-const adminNav: AdminTab[] = ['overview', 'orders', 'rates', 'setup']
+const adminNav: AdminTab[] = ['overview', 'orders', 'rates', 'notices', 'setup']
 
 export function BottomNav({
   current, onChange, locale, admin = false, badgeCount = 0,
@@ -116,7 +116,7 @@ export function BottomNav({
         <button key={tab} className={`nav-item${current === tab ? ' active' : ''}`} type="button" aria-current={current === tab ? 'page' : undefined} onClick={() => onChange(tab)}>
           <span className="nav-icon" aria-hidden="true">{navIcon(tab)}</span>
           <span>{t(locale, tab)}</span>
-          {((admin && tab === 'orders') || (!admin && tab === 'track')) && badgeCount > 0 && <span className="nav-badge">{badgeCount > 99 ? '99+' : badgeCount}</span>}
+          {((admin && (tab === 'orders' || tab === 'notices')) || (!admin && tab === 'track')) && badgeCount > 0 && <span className="nav-badge">{badgeCount > 99 ? '99+' : badgeCount}</span>}
         </button>
       ))}
     </nav>
@@ -124,7 +124,7 @@ export function BottomNav({
 }
 
 function navIcon(tab: CustomerTab | AdminTab): string {
-  const icons: Record<CustomerTab | AdminTab, string> = { home: '⌂', buy: '↑', sell: '↓', track: '▢', overview: '▦', orders: '▤', rates: '◇', setup: '⚙' }
+  const icons: Record<CustomerTab | AdminTab, string> = { home: '⌂', buy: '↑', sell: '↓', track: '▢', overview: '▦', orders: '▤', rates: '◇', notices: '◉', setup: '⚙' }
   return icons[tab]
 }
 

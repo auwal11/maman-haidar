@@ -53,7 +53,7 @@ function newInquiryCode() {
   return `MH-REQ-${year}-${randomBytes(4).toString('hex').toUpperCase()}`
 }
 
-noticesRouter.get('/public/notices', lookupLimit, wrap(async (_request, response) => {
+noticesRouter.get('/public/notices', wrap(async (_request, response) => {
   if (!pool) return unavailable(response)
   const { rows } = await pool.query(
     `SELECT id,type,title_en,title_ha,summary_en,summary_ha,requirements_json,offer_label,custom_whatsapp_number,expires_at
@@ -244,6 +244,19 @@ adminNoticesRouter.get('/inquiries/:inquiryCode', wrap(async (request, response)
   if (!rows[0]) return response.status(404).json({ error: 'INQUIRY_NOT_FOUND' })
   const messages = await pool.query('SELECT id,sender_role,message_type,body,created_at FROM notice_inquiry_messages WHERE inquiry_id=$1 ORDER BY created_at ASC,id ASC LIMIT 500', [rows[0].id])
   response.json({ inquiry: rows[0], messages: messages.rows })
+}))
+adminNoticesRouter.get('/inquiries/:inquiryCode/messages', wrap(async (request, response) => {
+  if (!pool) return unavailable(response)
+  const afterId = request.query.afterId
+  if (afterId !== undefined && (typeof afterId !== 'string' || !uuid.safeParse(afterId).success)) return response.status(400).json({ error: 'INVALID_CURSOR' })
+  const { rows } = await pool.query(
+    `SELECT m.id,m.sender_role,m.message_type,m.body,m.created_at
+     FROM notice_inquiry_messages m JOIN notice_inquiries i ON i.id=m.inquiry_id
+     WHERE i.inquiry_code=$1 AND ($2::uuid IS NULL OR (m.created_at,m.id) > (SELECT c.created_at,c.id FROM notice_inquiry_messages c WHERE c.id=$2 AND c.inquiry_id=i.id))
+     ORDER BY m.created_at ASC,m.id ASC LIMIT 100`,
+    [request.params.inquiryCode, afterId ?? null],
+  )
+  response.json({ messages: rows })
 }))
 adminNoticesRouter.post('/inquiries/:inquiryCode/messages', wrap(async (request, response) => {
   if (!pool) return unavailable(response)

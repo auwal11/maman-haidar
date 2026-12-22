@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
 import { api, isColdStart, shouldPauseChatPolling, type AdminAsset, type AdminBankAccount, type AdminOrder, type AdminOffer, type AdminWallet, type AssetInput, type OrderStatus, type OrderType, type Report, type AdminNotificationSnapshot } from '../lib/api'
 import { t, type Locale } from '../lib/copy'
+import { AdminNotices } from './NoticeExperience'
 import { BottomNav, BottomSheet, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type AdminTab } from './ui'
 
-type AdminLiveAlert = { id: string; orderCode: string; orderType: OrderType; symbol: string; quantity: string; kind: 'newOrder' | 'customerMessage' | 'counterOffer' | 'paymentNote'; createdAt: string }
+type AdminLiveAlert = { id: string; orderCode?: string; inquiryCode?: string; inquiryTitle?: string; orderType?: OrderType; noticeType?: string; symbol?: string; quantity?: string; kind: 'newOrder' | 'customerMessage' | 'counterOffer' | 'paymentNote' | 'newInquiry' | 'customerInquiryMessage'; createdAt: string }
 
 export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
   const session = useSWR('admin-session', api.adminMe, { shouldRetryOnError: false, revalidateOnFocus: true })
@@ -13,6 +14,7 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilter>('ALL')
   const [orderTypeFilter, setOrderTypeFilter] = useState<OrderType | null>(null)
   const [selectedOrder, setSelectedOrder] = useState('')
+  const [selectedInquiry, setSelectedInquiry] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [globalError, setGlobalError] = useState('')
   const [signOutBusy, setSignOutBusy] = useState(false)
@@ -22,11 +24,15 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [alertsMuted, setAlertsMuted] = useState(false)
   const notificationBaseline = useRef<Map<string, AdminNotificationSnapshot> | null>(null)
+  const inquiryNotificationBaseline = useRef<Map<string, string | null> | null>(null)
   const audioContext = useRef<AudioContext | null>(null)
   useEffect(() => {
     if (!authorized) return
-    const order = new URLSearchParams(window.location.search).get('order')
-    if (order && /^MH-\\d{4}-[A-F0-9]{8}$/.test(order)) setSelectedOrder(order)
+    const params = new URLSearchParams(window.location.search)
+    const order = params.get('order')
+    const inquiry = params.get('inquiry')
+    if (order && /^MH-\d{4}-[A-F0-9]{8}$/.test(order)) setSelectedOrder(order)
+    if (inquiry && /^MH-REQ-\d{4}-[A-F0-9]{8}$/.test(inquiry)) { setSelectedInquiry(inquiry); setTab('notices') }
   }, [authorized])
   const overview = useSWR(authorized ? 'admin-overview' : null, api.adminOverview, { refreshInterval: 7000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   const orders = useSWR(authorized ? 'admin-orders' : null, () => api.adminOrders(), { refreshInterval: 7000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
@@ -65,6 +71,28 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
       try { if (typeof navigator.vibrate === 'function') navigator.vibrate([120, 60, 120]) } catch { /* vibration is optional */ }
     }
   }, [notifications.data?.orders, alertsMuted])
+
+  useEffect(() => {
+    const rows = notifications.data?.inquiries
+    if (!rows) return
+    const current = new Map(rows.map((inquiry) => [inquiry.inquiry_code, inquiry.latest_customer_message_id]))
+    const previous = inquiryNotificationBaseline.current
+    inquiryNotificationBaseline.current = current
+    if (!previous) return
+    const arriving: AdminLiveAlert[] = []
+    for (const inquiry of rows) {
+      const before = previous.get(inquiry.inquiry_code)
+      if (before === undefined) arriving.push({ id: `inquiry-${inquiry.inquiry_code}`, inquiryCode: inquiry.inquiry_code, inquiryTitle: inquiry.notice_title, noticeType: inquiry.notice_type, kind: 'newInquiry', createdAt: inquiry.updated_at })
+      else if (inquiry.latest_customer_message_id && inquiry.latest_customer_message_id !== before) arriving.push({ id: `inquiry-message-${inquiry.inquiry_code}-${inquiry.latest_customer_message_id}`, inquiryCode: inquiry.inquiry_code, inquiryTitle: inquiry.notice_title, noticeType: inquiry.notice_type, kind: 'customerInquiryMessage', createdAt: inquiry.updated_at })
+    }
+    if (!arriving.length) return
+    setLiveAlerts((existing) => [...arriving, ...existing].filter((alert, index, all) => all.findIndex((candidate) => candidate.id === alert.id) === index).slice(0, 24))
+    setUnreadAlertIds((existing) => [...arriving.map((alert) => alert.id), ...existing].slice(0, 99))
+    setLiveToast(arriving[0])
+    const toastId = arriving[0].id
+    window.setTimeout(() => setLiveToast((currentToast) => currentToast?.id === toastId ? null : currentToast), 6500)
+    if (!alertsMuted) { playAlertTone(); try { if (typeof navigator.vibrate === 'function') navigator.vibrate([120, 60, 120]) } catch { /* vibration is optional */ } }
+  }, [notifications.data?.inquiries, alertsMuted])
 
   function primeAlertAudio() {
     try {
@@ -116,13 +144,14 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
   return (
     <div className="app-shell app-admin">
       <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} admin onRefresh={() => void refreshAll()} refreshing={refreshing} />
-      <AdminNotificationCenter locale={locale} alerts={liveAlerts} unreadIds={unreadAlertIds} toast={liveToast} open={alertsOpen} muted={alertsMuted} onToggleOpen={() => { setAlertsOpen((current) => !current); primeAlertAudio() }} onToggleSound={() => { primeAlertAudio(); setAlertsMuted((current) => !current) }} onDismissToast={() => setLiveToast(null)} onSelect={(alert) => { setSelectedOrder(alert.orderCode); setAlertsOpen(false); setLiveToast(null); setUnreadAlertIds((current) => current.filter((id) => id !== alert.id)) }} />
+      <AdminNotificationCenter locale={locale} alerts={liveAlerts} unreadIds={unreadAlertIds} toast={liveToast} open={alertsOpen} muted={alertsMuted} onToggleOpen={() => { setAlertsOpen((current) => !current); primeAlertAudio() }} onToggleSound={() => { primeAlertAudio(); setAlertsMuted((current) => !current) }} onDismissToast={() => setLiveToast(null)} onSelect={(alert) => { if (alert.inquiryCode) { setSelectedInquiry(alert.inquiryCode); setTab('notices') } else if (alert.orderCode) setSelectedOrder(alert.orderCode); setAlertsOpen(false); setLiveToast(null); setUnreadAlertIds((current) => current.filter((id) => id !== alert.id)) }} />
       <main className="page-content admin-content" key={tab}>
         {globalError && <InlineNotice tone={globalError === 'cold' ? 'warning' : 'error'} onRetry={globalError === 'cold' ? () => void refreshAll() : undefined} retryLabel={t(locale, 'retry')}>{t(locale, globalError === 'cold' ? 'coldStart' : 'genericError')}</InlineNotice>}
         {hasColdStart && <InlineNotice tone="warning" onRetry={() => void refreshAll()} retryLabel={t(locale, 'retry')}>{t(locale, 'coldStart')}</InlineNotice>}
         {tab === 'overview' && <Overview locale={locale} data={overview.data} loading={overview.isLoading} onRetry={() => void overview.mutate()} onOpenOrder={setSelectedOrder} onGoOrders={(filter) => { setTab('orders'); setOrderStatusFilter(filter === 'NEW' ? 'NEW' : 'ALL'); setOrderTypeFilter(filter === 'BUY' || filter === 'SELL' ? filter : null); void orders.mutate() }} />}
         {tab === 'orders' && <Orders locale={locale} items={orders.data?.orders ?? []} loading={orders.isLoading} initialStatus={orderStatusFilter} initialType={orderTypeFilter} onStatusChange={(filter) => { setOrderStatusFilter(filter); setOrderTypeFilter(null) }} onOpenOrder={setSelectedOrder} />}
         {tab === 'rates' && <Rates locale={locale} assets={assets.data?.assets ?? []} loading={assets.isLoading} onRefresh={() => void assets.mutate()} />}
+        {tab === 'notices' && <AdminNotices locale={locale} selectedCode={selectedInquiry} onHandled={() => { setSelectedInquiry(''); const url = new URL(window.location.href); url.searchParams.delete('inquiry'); window.history.replaceState({}, '', url) }} />}
         {tab === 'setup' && <Setup locale={locale} wallets={wallets.data?.wallets ?? []} banks={banks.data?.bankAccounts ?? []} settings={settings.data?.settings ?? {}} onRefresh={() => void refreshAll()} onSignOut={signOut} signOutBusy={signOutBusy} />}
       </main>
       <BottomNav current={tab} onChange={(next) => setTab(next as AdminTab)} locale={locale} admin badgeCount={pendingCount} />
@@ -277,11 +306,12 @@ function Setup({ locale, wallets, banks, settings, onRefresh, onSignOut, signOut
 }
 
 function AdminNotificationCenter({ locale, alerts, unreadIds, toast, open, muted, onToggleOpen, onToggleSound, onDismissToast, onSelect }: { locale: Locale; alerts: AdminLiveAlert[]; unreadIds: string[]; toast: AdminLiveAlert | null; open: boolean; muted: boolean; onToggleOpen: () => void; onToggleSound: () => void; onDismissToast: () => void; onSelect: (alert: AdminLiveAlert) => void }) {
-  const title = (alert: AdminLiveAlert) => t(locale, alert.kind === 'newOrder' ? 'alertNewOrder' : alert.kind === 'customerMessage' ? 'alertCustomerMessage' : alert.kind === 'counterOffer' ? 'alertCounterOffer' : 'alertPaymentNote').replace('{type}', alert.orderType)
-  const subtitle = (alert: AdminLiveAlert) => `${formatQuantity(alert.quantity)} ${alert.symbol} — ${t(locale, 'tapToOpen')}`
+  const title = (alert: AdminLiveAlert) => alert.kind === 'newInquiry' ? t(locale, 'alertNewInquiry') : alert.kind === 'customerInquiryMessage' ? t(locale, 'alertCustomerInquiryMessage') : t(locale, alert.kind === 'newOrder' ? 'alertNewOrder' : alert.kind === 'customerMessage' ? 'alertCustomerMessage' : alert.kind === 'counterOffer' ? 'alertCounterOffer' : 'alertPaymentNote').replace('{type}', alert.orderType ?? '')
+  const subtitle = (alert: AdminLiveAlert) => alert.inquiryTitle ? `${alert.inquiryTitle} · ${t(locale, 'tapToOpen')}` : `${formatQuantity(alert.quantity ?? '')} ${alert.symbol ?? ''} — ${t(locale, 'tapToOpen')}`
+  const identifier = (alert: AdminLiveAlert) => alert.inquiryCode ?? alert.orderCode
   return <aside className="admin-live-alerts" aria-label={t(locale, 'orderAlerts')}>
     <div className="admin-alert-controls"><button className="alert-bell" type="button" aria-label={`${t(locale, 'orderAlerts')} · ${unreadIds.length}`} aria-expanded={open} aria-controls="admin-alert-feed" onClick={onToggleOpen}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>{unreadIds.length > 0 && <span className="alert-count">{unreadIds.length > 99 ? '99+' : unreadIds.length}</span>}</button><button className="alert-sound" type="button" aria-pressed={!muted} onClick={onToggleSound}>{muted ? t(locale, 'notificationSoundOff') : t(locale, 'notificationSoundOn')}</button></div>
-    {open && <div className="notification-dropdown" id="admin-alert-feed"><div className="notification-dropdown-heading"><strong>{t(locale, 'orderAlerts')}</strong><span className="count-badge mono">{unreadIds.length}</span></div>{alerts.length ? alerts.map((alert) => <button type="button" className={`notification-item${unreadIds.includes(alert.id) ? ' unread' : ''}`} key={alert.id} onClick={() => onSelect(alert)}><span className="notification-item-copy"><strong>{title(alert)} · {alert.orderCode}</strong><small>{subtitle(alert)}</small></span>{unreadIds.includes(alert.id) && <i aria-label={t(locale, 'unreadNotifications')} />}</button>) : <p className="notification-empty">{t(locale, 'noRecentNotifications')}</p>}</div>}
+    {open && <div className="notification-dropdown" id="admin-alert-feed"><div className="notification-dropdown-heading"><strong>{t(locale, 'orderAlerts')}</strong><span className="count-badge mono">{unreadIds.length}</span></div>{alerts.length ? alerts.map((alert) => <button type="button" className={`notification-item${unreadIds.includes(alert.id) ? ' unread' : ''}`} key={alert.id} onClick={() => onSelect(alert)}><span className="notification-item-copy"><strong>{title(alert)} · {identifier(alert)}</strong><small>{subtitle(alert)}</small></span>{unreadIds.includes(alert.id) && <i aria-label={t(locale, 'unreadNotifications')} />}</button>) : <p className="notification-empty">{t(locale, 'noRecentNotifications')}</p>}</div>}
     {toast && <div className="live-alert-toast" role="status"><button type="button" className="live-alert-open" onClick={() => onSelect(toast)}><span className="alert-toast-mark" aria-hidden="true">✓</span><span className="notification-item-copy"><strong>{title(toast)} · {toast.orderCode}</strong><small>{subtitle(toast)}</small></span></button><button type="button" className="confirmation-dismiss" aria-label={t(locale, 'dismiss')} onClick={onDismissToast}>×</button></div>}
   </aside>
 }

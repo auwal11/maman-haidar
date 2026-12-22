@@ -2,6 +2,11 @@ export type OrderType = 'BUY' | 'SELL'
 export type OrderStatus = 'NEW' | 'QUOTED' | 'PRICE_AGREED' | 'INSTRUCTIONS_ASSIGNED' | 'INCOMING_VERIFIED' | 'COMPLETED' | 'CANCELLED'
 export type PublicAsset = { symbol: string; name: string; sellRateNgn: string | null; homepageMarket: boolean }
 export type PublicSettings = { whatsappSupportUrl: string | null }
+export type PublicNotice = { id: string; type: 'WANTED' | 'PROMO' | 'ANNOUNCEMENT'; title_en: string; title_ha: string; summary_en: string; summary_ha: string; requirements_json: string[]; offer_label: string | null; custom_whatsapp_number: string | null; expires_at: string | null }
+export type InquiryStatus = 'OPEN' | 'TERMS_AGREED' | 'COMPLETED' | 'CLOSED'
+export type InquiryMessage = { id: string; sender_role: 'CUSTOMER' | 'ADMIN' | 'SYSTEM'; message_type: 'TEXT' | 'AGREED_TERMS' | 'STATUS_CHANGE'; body: string; created_at: string }
+export type Inquiry = { inquiry_code: string; notice_title_en_snapshot: string; notice_title_ha_snapshot: string; notice_type_snapshot: PublicNotice['type']; offer_label_snapshot: string | null; status: InquiryStatus; created_at: string; updated_at?: string; agreed_terms_note?: string | null; agreed_amount_ngn?: string | null }
+export type TrackedInquiry = { inquiryCode: string; customerToken: string; noticeTitleEn: string; noticeTitleHa: string; noticeType: PublicNotice['type']; offerLabel: string | null; createdAt: string; status?: InquiryStatus }
 export type TrackedOrder = { orderCode: string; customerToken: string; type: OrderType; symbol: string; quantity: string; createdAt: string; status?: OrderStatus }
 export type CustomerOrderOffer = { id: string; offeredBy: 'ADMIN' | 'CUSTOMER'; unitRateNgn: string; totalNgn: string; note: string | null; status: string; createdAt: string }
 export type CustomerOrderSummary = {
@@ -60,6 +65,7 @@ export type WalletInput = { tokenSymbol?: string; label?: string; address?: stri
 export type BankInput = { bankName?: string; accountName?: string; accountNumber?: string; isActive?: boolean }
 export type Report = { range: string; buy_volume_ngn: string; sell_volume_ngn: string; completed_count: number; total_completed_volume_ngn: string }
 export type AdminNotificationSnapshot = { order_code: string; order_type: OrderType; token_symbol: string; quantity: string; status: OrderStatus; updated_at: string; latest_customer_message_id: string | null; latest_payment_note_id: string | null; latest_customer_offer_id: string | null }
+export type AdminInquiryNotificationSnapshot = { inquiry_code: string; notice_type: string; notice_title: string; updated_at: string; latest_customer_message_id: string | null }
 export type AdminSession = { admin: { id: string; email: string }; csrfToken?: string; expiresAt?: string }
 
 export class ApiError extends Error {
@@ -72,6 +78,7 @@ export class ApiError extends Error {
 const apiBase = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 const CSRF_COOKIE = 'mh_csrf'
 const TRACKED_ORDERS_KEY = 'maman-haidar:tracked-orders'
+const TRACKED_INQUIRIES_KEY = 'maman-haidar:tracked-inquiries'
 
 function csrfCookie(): string | null {
   if (typeof document === 'undefined') return null
@@ -79,10 +86,11 @@ function csrfCookie(): string | null {
   return value ? decodeURIComponent(value) : null
 }
 
-async function request<T>(path: string, options: { method?: string; body?: unknown; customerToken?: string; adminMutation?: boolean } = {}): Promise<T> {
+async function request<T>(path: string, options: { method?: string; body?: unknown; customerToken?: string; inquiryToken?: string; adminMutation?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
   if (options.customerToken) headers['X-Order-Access-Token'] = options.customerToken
+  if (options.inquiryToken) headers['X-Inquiry-Access-Token'] = options.inquiryToken
   if (options.adminMutation) {
     const csrf = csrfCookie()
     if (csrf) headers['X-CSRF-Token'] = csrf
@@ -109,6 +117,21 @@ async function request<T>(path: string, options: { method?: string; body?: unkno
 export const api = {
   publicAssets: () => request<{ assets: PublicAsset[] }>('/public/assets'),
   publicSettings: () => request<PublicSettings>('/public/settings'),
+  publicNotices: () => request<{ notices: PublicNotice[] }>('/public/notices'),
+  createInquiry: (noticeId: string, input: { customerName?: string; customerWhatsapp: string; message?: string }) => request<{ inquiry: Inquiry; customerToken: string }>(`/notices/${encodeURIComponent(noticeId)}/inquiries`, { method: 'POST', body: input }),
+  lookupInquiry: (inquiryCode: string, customerWhatsapp: string) => request<{ inquiry: Inquiry; customerToken: string }>('/customer/inquiries/lookup', { method: 'POST', body: { inquiryCode, customerWhatsapp } }),
+  customerInquiry: (code: string, token: string) => request<{ inquiry: Inquiry; messages: InquiryMessage[] }>(`/customer/inquiries/${encodeURIComponent(code)}`, { inquiryToken: token }),
+  customerInquiryMessages: (code: string, token: string, afterId?: string) => request<{ messages: InquiryMessage[] }>(`/customer/inquiries/${encodeURIComponent(code)}/messages${afterId ? `?afterId=${encodeURIComponent(afterId)}` : ''}`, { inquiryToken: token }),
+  customerInquiryMessage: (code: string, token: string, body: string) => request<{ message: InquiryMessage }>(`/customer/inquiries/${encodeURIComponent(code)}/messages`, { method: 'POST', body: { body }, inquiryToken: token }),
+  adminNotices: () => request<{ notices: Array<PublicNotice & { is_active: boolean; sort_order: number }> }>('/admin/notices'),
+  saveNotice: (input: Record<string, unknown>, id?: string) => request<{ notice: PublicNotice }>(id ? `/admin/notices/${encodeURIComponent(id)}` : '/admin/notices', { method: id ? 'PATCH' : 'POST', body: input, adminMutation: true }),
+  deleteNotice: (id: string) => request<void>(`/admin/notices/${encodeURIComponent(id)}`, { method: 'DELETE', adminMutation: true }),
+  adminInquiries: (status?: string, limit = 50) => request<{ inquiries: Array<Inquiry & { customer_name: string | null; customer_whatsapp: string; latest_message: string | null }> }>(`/admin/inquiries?${new URLSearchParams({ ...(status ? { status } : {}), limit: String(limit) })}`),
+  adminInquiry: (code: string) => request<{ inquiry: Inquiry & { customer_name: string | null; customer_whatsapp: string }; messages: InquiryMessage[] }>(`/admin/inquiries/${encodeURIComponent(code)}`),
+  adminInquiryMessages: (code: string, afterId?: string) => request<{ messages: InquiryMessage[] }>(`/admin/inquiries/${encodeURIComponent(code)}/messages${afterId ? `?afterId=${encodeURIComponent(afterId)}` : ''}`),
+  adminInquiryMessage: (code: string, body: string) => request<{ message: InquiryMessage }>(`/admin/inquiries/${encodeURIComponent(code)}/messages`, { method: 'POST', body: { body }, adminMutation: true }),
+  adminInquiryTerms: (code: string, note: string, amount?: string) => request<{ status: InquiryStatus; message: InquiryMessage }>(`/admin/inquiries/${encodeURIComponent(code)}/record-terms`, { method: 'POST', body: { agreed_terms_note: note, ...(amount ? { agreed_amount_ngn: amount } : {}) }, adminMutation: true }),
+  adminInquiryStatus: (code: string, status: 'COMPLETED' | 'CLOSED') => request<{ status: InquiryStatus; message: InquiryMessage }>(`/admin/inquiries/${encodeURIComponent(code)}/status`, { method: 'POST', body: { status }, adminMutation: true }),
   createOrder: (input: { type: OrderType; symbol: string; quantity: string; whatsapp: string }) => request<{ order: CreatedOrder; accessToken: string; expiresIn: number }>('/orders', { method: 'POST', body: input }),
   lookupOrder: (orderCode: string, whatsapp: string) => request<{ accessToken: string; expiresIn: number }>('/customer/orders/lookup', { method: 'POST', body: { orderCode, whatsapp } }),
   customerOrder: (orderCode: string, token: string) => request<{ order: CustomerOrderSummary }>(`/customer/orders/${encodeURIComponent(orderCode)}`, { customerToken: token }),
@@ -121,7 +144,7 @@ export const api = {
   adminMe: () => request<{ admin: { id: string; email: string } }>('/admin/auth/me'),
   adminLogout: () => request<void>('/admin/auth/logout', { method: 'POST', body: {}, adminMutation: true }),
   adminOverview: () => request<AdminOverview>('/admin/overview'),
-  adminNotifications: () => request<{ orders: AdminNotificationSnapshot[] }>('/admin/notifications'),
+  adminNotifications: () => request<{ orders: AdminNotificationSnapshot[]; inquiries: AdminInquiryNotificationSnapshot[] }>('/admin/notifications'),
   adminOrders: (status?: string) => request<{ orders: AdminOrder[] }>(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   adminOrder: (orderCode: string) => request<AdminOrderDetail>(`/admin/orders/${encodeURIComponent(orderCode)}`),
   adminOffer: (orderCode: string, unitRateNgn: string) => request<{ offer: AdminOffer }>(`/admin/orders/${encodeURIComponent(orderCode)}/offers`, { method: 'POST', body: { unitRateNgn }, adminMutation: true }),
@@ -149,6 +172,21 @@ export const api = {
   pushTest: () => request('/admin/push/test', { method: 'POST', body: {}, adminMutation: true }),
 }
 
+export function getTrackedInquiries(): TrackedInquiry[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const value = JSON.parse(window.localStorage.getItem(TRACKED_INQUIRIES_KEY) ?? '[]') as TrackedInquiry[]
+    return Array.isArray(value) ? value.filter((item) => item && typeof item.inquiryCode === 'string' && typeof item.customerToken === 'string') : []
+  } catch { return [] }
+}
+export function saveTrackedInquiry(inquiry: TrackedInquiry): void {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(TRACKED_INQUIRIES_KEY, JSON.stringify([inquiry, ...getTrackedInquiries().filter((item) => item.inquiryCode !== inquiry.inquiryCode)]))
+}
+export function removeTrackedInquiry(code: string): void {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(TRACKED_INQUIRIES_KEY, JSON.stringify(getTrackedInquiries().filter((item) => item.inquiryCode !== code)))
+}
 export function getTrackedOrders(): TrackedOrder[] {
   if (typeof window === 'undefined') return []
   try {

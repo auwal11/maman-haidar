@@ -253,11 +253,22 @@ test('admin and customer API security and transactional order flow', { timeout: 
     }
     const inquiryA = await createInquiry()
     const inquiryB = await createInquiry()
+    const inquiryAlertsResponse = await call('/api/admin/notifications', { admin:true })
+    assert.equal(inquiryAlertsResponse.status, 200)
+    const inquiryAlerts = await inquiryAlertsResponse.json() as any
+    assert.ok(inquiryAlerts.inquiries.some((item:any) => item.inquiry_code === inquiryA.inquiry.inquiry_code && item.latest_customer_message_id))
+    assert.doesNotMatch(JSON.stringify(inquiryAlerts.inquiries), /customer_whatsapp|customer_name|token/i)
     const lookupWrong = await call('/api/customer/inquiries/lookup', { method:'POST',body:{inquiryCode:inquiryA.inquiry.inquiry_code,customerWhatsapp:'+2348099999999'},rateLimitIp:'203.0.113.42' })
     assert.equal(lookupWrong.status, 404)
     const lookupRight = await call('/api/customer/inquiries/lookup', { method:'POST',body:{inquiryCode:inquiryA.inquiry.inquiry_code,customerWhatsapp:'08012345678'},rateLimitIp:'203.0.113.42' })
     assert.equal(lookupRight.status, 200)
-    assert.ok((await lookupRight.json() as any).customerToken)
+    const lookupRightBody = await lookupRight.json() as any
+    assert.ok(lookupRightBody.customerToken)
+    const lookupClaims = JSON.parse(Buffer.from(lookupRightBody.customerToken.split('.')[1], 'base64url').toString()) as any
+    assert.equal(lookupClaims.scope, 'inquiry')
+    assert.equal(lookupClaims.inquiryCode, inquiryA.inquiry.inquiry_code)
+    assert.ok(lookupClaims.exp - Math.floor(Date.now()/1000) >= 7*24*60*60-1)
+    assert.doesNotMatch(JSON.stringify(lookupRightBody), /customer_whatsapp|whatsapp_override_snapshot|messages/i)
     const inquiryPath = `/api/customer/inquiries/${inquiryA.inquiry.inquiry_code}`
     assert.equal((await call(inquiryPath, { inquiryToken:inquiryB.token })).status, 403)
     assert.equal((await call(inquiryPath, { inquiryToken:sell.accessToken })).status, 403)
@@ -273,6 +284,9 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal((await call(`${inquiryPath}/messages?afterId=${inquiryCursor}`, { inquiryToken:inquiryA.token }).then((result) => result.status)), 200)
     const adminInquiryReply = await adminPost(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/messages`, { body:'We can help.' })
     assert.equal(adminInquiryReply.status, 201)
+    const adminIncrementalMessages = await call(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/messages?afterId=${inquiryCursor}`, { admin:true })
+    assert.equal(adminIncrementalMessages.status, 200)
+    assert.equal((await adminIncrementalMessages.json() as any).messages[0].body, 'We can help.')
     const inquiryAdminDetails = await call(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}`, { admin:true })
     assert.equal(inquiryAdminDetails.status, 200)
     const termsNoCsrf = await call(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/record-terms`, { method:'POST',body:{agreed_terms_note:'Weekly package',agreed_amount_ngn:'38'},admin:true,csrf:false })
