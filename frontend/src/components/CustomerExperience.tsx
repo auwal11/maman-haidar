@@ -73,8 +73,8 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
     <div className="app-shell">
       <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} />
       <main className="page-content" key={tab}>
-        {tab === 'home' && <Home locale={locale} assets={list} loading={assets.isLoading} error={assets.error} retry={() => void assets.mutate()} supportUrl={settings.data?.whatsappSupportUrl ?? null} openBuy={() => { setCreated(null); setTab('buy') }} openSell={openSell} openTrack={() => setTab('track')} />}
-        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
+        {tab === 'home' && <Home locale={locale} assets={list} loading={assets.isLoading} error={assets.error} retry={() => void assets.mutate()} supportUrl={settings.data?.whatsappSupportUrl ?? null} openBuy={(symbol) => { setSellSymbol(symbol); setCreated(null); setTab('buy') }} openSell={openSell} openTrack={() => setTab('track')} />}
+        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
         {tab === 'sell' && <OrderForm type="SELL" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'SELL' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
         {tab === 'track' && created && confirmationVisible && <ConfirmationBanner created={created} locale={locale} onDismiss={() => setConfirmationVisible(false)} openOrder={openCreatedOrder} />}
         {tab === 'track' && <TrackPage locale={locale} inquiries={savedInquiries} setInquiries={(items) => { localStorage.setItem('maman-haidar:tracked-inquiries', JSON.stringify(items)); setSavedInquiries(items) }} lookupCode={lookupCode} setLookupCode={setLookupCode} lookupPhone={lookupPhone} setLookupPhone={setLookupPhone} lookupOrder={lookupOrder} lookupError={lookupError} activeOrderCode={activeOrderCode} accessToken={accessToken} savedOrders={savedOrders} selectOrder={(saved) => { setConfirmationVisible(false); setAccessToken(saved.customerToken); setActiveOrderCode(saved.orderCode) }} onRemove={(code) => { removeTrackedOrder(code); setSavedOrders(getTrackedOrders()) }} onStatusChange={updateSavedOrderStatus} supportUrl={settings.data?.whatsappSupportUrl ?? null} />}
@@ -92,13 +92,13 @@ function whatsappOrderLink(supportUrl: string | null, order: Pick<CustomerOrderS
 }
 
 function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, openSell, openTrack }: {
-  locale: Locale; assets: PublicAsset[]; loading: boolean; error?: Error; retry: () => void; supportUrl: string | null; openBuy: () => void; openSell: (symbol?: string) => void; openTrack: () => void
+  locale: Locale; assets: PublicAsset[]; loading: boolean; error?: Error; retry: () => void; supportUrl: string | null; openBuy: (symbol: string) => void; openSell: (symbol?: string) => void; openTrack: () => void
 }) {
   const marketAssets = assets.filter((asset) => asset.homepageMarket)
   const [tradeSide, setTradeSide] = useState<'SELL' | 'BUY'>('SELL')
   const [tradeSymbol, setTradeSymbol] = useState('')
   const [tradeQuantity, setTradeQuantity] = useState('')
-  const chosenAsset = assets.find((asset) => asset.symbol === tradeSymbol) ?? assets.find((asset) => asset.symbol === 'USDT') ?? assets[0]
+  const chosenAsset = tradeSymbol ? assets.find((asset) => asset.symbol === tradeSymbol) : undefined
   const rate = tradeSide === 'SELL' ? chosenAsset?.sellRateNgn : null
   const validTradeQuantity = /^(?:\d+)(?:\.\d{1,8})?$/.test(tradeQuantity) && Number(tradeQuantity) > 0
   const estimate = validTradeQuantity && rate ? Number(tradeQuantity) * Number(rate) : null
@@ -116,7 +116,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
           </div>
           <div className="quick-field">
             <div className="quick-label-row"><span className="field-label">{t(locale, 'token')}</span><span className="quick-token-list" role="group" aria-label={t(locale, 'chooseToken')}>
-              {assets.map((asset) => <button type="button" key={asset.symbol} className={`quick-token${chosenAsset?.symbol === asset.symbol ? ' selected' : ''}`} aria-pressed={chosenAsset?.symbol === asset.symbol} onClick={() => setTradeSymbol(asset.symbol)}>{asset.symbol}</button>)}
+              {assets.map((asset) => <button type="button" key={asset.symbol} className={`quick-token${tradeSymbol === asset.symbol ? ' selected' : ''}`} aria-pressed={tradeSymbol === asset.symbol} onClick={() => setTradeSymbol(asset.symbol)}>{asset.symbol}</button>)}
             </span></div>
           </div>
           <label className="quick-field">
@@ -124,7 +124,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
             <span className="quick-quantity-wrap"><input className="quick-quantity mono" type="text" inputMode="decimal" placeholder="0" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} aria-label={t(locale, 'quantity')} /><span>{chosenAsset?.symbol ?? '—'}</span></span>
           </label>
           <div className="quick-estimate"><div className="quick-estimate-row"><span>{t(locale, 'estimate')}</span><strong className="mono">{amount}</strong></div>{validTradeQuantity && rate && chosenAsset && <small>{`${tradeQuantity} ${chosenAsset.symbol} × ${formatRateNaira(rate)} = ${amount}`}</small>}</div>
-          <Button onClick={() => tradeSide === 'SELL' ? openSell(chosenAsset?.symbol) : openBuy()}>{t(locale, tradeSide === 'SELL' ? 'startSellOrder' : 'startBuyOrder')}<span aria-hidden="true">→</span></Button>
+          <Button disabled={!chosenAsset || !validTradeQuantity} onClick={() => { if (chosenAsset) tradeSide === 'SELL' ? openSell(chosenAsset.symbol) : openBuy(chosenAsset.symbol) }}>{t(locale, tradeSide === 'SELL' ? 'startSellOrder' : 'startBuyOrder')}<span aria-hidden="true">→</span></Button>
         </section>
         <Button variant="subtle" className="track-cta" onClick={openTrack}>{t(locale, 'trackOrder')}<span aria-hidden="true">→</span></Button>
       </section>
@@ -134,7 +134,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
         <p className="section-note">{t(locale, 'marketNote')}</p>
         {loading ? <div className="empty-state" role="status">{locale === 'en' ? 'Loading live rates…' : 'Ana loda farashin yanzu…'}</div>
           : error ? <InlineNotice tone="warning" onRetry={retry} retryLabel={t(locale, 'retry')}>{isColdStart(error) ? t(locale, 'coldStart') : t(locale, 'genericError')}</InlineNotice>
-            : marketAssets.length ? <ul className="market-list">{marketAssets.map((asset) => <li key={asset.symbol}><button className="market-row" type="button" onClick={() => openSell(asset.symbol)}><span className="token-mark">{asset.symbol.slice(0, 3)}</span><span className="market-token"><strong>{asset.symbol}</strong><small>{asset.name}</small></span><span className="market-price">{asset.sellRateNgn ? <><strong className="mono">{formatRateNaira(asset.sellRateNgn)}</strong><small>/ {asset.symbol}</small></> : <span className="ask-chip">{t(locale, 'askBefore')}</span>}</span><span className="row-arrow" aria-hidden="true">→</span></button></li>)}</ul>
+            : marketAssets.length ? <ul className="market-list">{marketAssets.map((asset) => <li key={asset.symbol}><button className="market-row" type="button" aria-pressed={tradeSymbol === asset.symbol} onClick={() => { setTradeSide('SELL'); setTradeSymbol(asset.symbol) }}><span className="token-mark">{asset.symbol.slice(0, 3)}</span><span className="market-token"><strong>{asset.symbol}</strong><small>{asset.name}</small></span><span className="market-price">{asset.sellRateNgn ? <><strong className="mono">{formatRateNaira(asset.sellRateNgn)}</strong><small>/ {asset.symbol}</small></> : <span className="ask-chip">{t(locale, 'askBefore')}</span>}</span><span className="row-arrow" aria-hidden="true">→</span></button></li>)}</ul>
               : <EmptyState>{t(locale, 'noRates')}</EmptyState>}
       </section>
 
