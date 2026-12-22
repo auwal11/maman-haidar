@@ -8,7 +8,7 @@ import { getTrackedInquiries, type TrackedInquiry } from '../lib/api'
 import { BrandMark } from './BrandMark'
 import { BottomNav, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type CustomerTab } from './ui'
 
-export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
+export function CustomerExperience({ locale, setLocale, theme, themeMode, toggleTheme, resetThemeToAuto }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; themeMode: 'auto' | 'light' | 'dark'; toggleTheme: () => void; resetThemeToAuto: () => void }) {
   const [tab, setTab] = useState<CustomerTab>('home')
   const [sellSymbol, setSellSymbol] = useState('')
   const [created, setCreated] = useState<{ order: CustomerOrderSummary; token: string } | null>(null)
@@ -71,7 +71,7 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
 
   return (
     <div className="app-shell">
-      <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} />
+      <Header locale={locale} setLocale={setLocale} theme={theme} themeMode={themeMode} toggleTheme={toggleTheme} resetThemeToAuto={resetThemeToAuto} />
       <main className="page-content" key={tab}>
         {tab === 'home' && <Home locale={locale} assets={list} loading={assets.isLoading} error={assets.error} retry={() => void assets.mutate()} supportUrl={settings.data?.whatsappSupportUrl ?? null} openBuy={(symbol) => { setSellSymbol(symbol); setCreated(null); setTab('buy') }} openSell={openSell} openTrack={() => setTab('track')} />}
         {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}

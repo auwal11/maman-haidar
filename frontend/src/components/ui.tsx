@@ -81,8 +81,8 @@ export function SectionTitle({ title, action }: { title: string; action?: ReactN
 }
 
 export function Header({
-  locale, setLocale, theme, toggleTheme, admin = false, onRefresh, refreshing = false,
-}: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void; admin?: boolean; onRefresh?: () => void; refreshing?: boolean }) {
+  locale, setLocale, theme, themeMode = 'auto', toggleTheme, resetThemeToAuto, admin = false, onRefresh, refreshing = false,
+}: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; themeMode?: 'auto' | 'light' | 'dark'; toggleTheme: () => void; resetThemeToAuto?: () => void; admin?: boolean; onRefresh?: () => void; refreshing?: boolean }) {
   return (
     <header className={`topbar${admin ? ' topbar-admin' : ''}`}>
       <a className="brand" href={admin ? '/admin' : '/'} aria-label="MAMAN HAIDAR">
@@ -98,6 +98,7 @@ export function Header({
         </div>
         {admin && <a className="role-switch" href="/">{t(locale, 'customerPortal')}</a>}
         <button className="icon-button theme-button" type="button" aria-label={`${t(locale, 'theme')}: ${t(locale, theme)}`} aria-pressed={theme === 'dark'} onClick={toggleTheme}>{theme === 'dark' ? '☼' : '◐'}</button>
+        {themeMode !== 'auto' && resetThemeToAuto && <button className="theme-auto" type="button" aria-label="Use automatic theme schedule" title="Return to automatic theme schedule" onClick={resetThemeToAuto}>Auto</button>}
       </div>
     </header>
   )
