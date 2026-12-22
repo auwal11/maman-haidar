@@ -74,6 +74,9 @@ CREATE TABLE IF NOT EXISTS orders (
   assigned_bank_name_snapshot text,
   assigned_account_name_snapshot text,
   assigned_account_number_snapshot text,
+  payout_bank_name text,
+  payout_account_number text,
+  payout_account_name text,
   cancellation_reason text,
   incoming_verified_at timestamptz,
   incoming_verified_by uuid REFERENCES admins(id) ON DELETE SET NULL,
@@ -100,6 +103,10 @@ CREATE TABLE IF NOT EXISTS orders (
   CONSTRAINT orders_bank_snapshot_complete CHECK (
     (assigned_bank_name_snapshot IS NULL AND assigned_account_name_snapshot IS NULL AND assigned_account_number_snapshot IS NULL)
     OR (assigned_bank_name_snapshot IS NOT NULL AND assigned_account_name_snapshot IS NOT NULL AND assigned_account_number_snapshot IS NOT NULL)
+  ),
+  CONSTRAINT orders_payout_bank_complete CHECK (
+    (payout_bank_name IS NULL AND payout_account_number IS NULL AND payout_account_name IS NULL)
+    OR (payout_bank_name IS NOT NULL AND payout_account_number IS NOT NULL AND payout_account_name IS NOT NULL)
   ),
   CONSTRAINT orders_instruction_kind_exclusive CHECK (assigned_wallet_id IS NULL OR assigned_bank_account_id IS NULL),
   CONSTRAINT orders_completion_gates CHECK (

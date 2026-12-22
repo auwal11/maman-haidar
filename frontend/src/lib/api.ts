@@ -24,6 +24,7 @@ export type CustomerOrderSummary = {
   offers?: CustomerOrderOffer[]
   requiredNextAction: string
   instructions: null | { wallet: { label: string; address: string } } | { bankAccount: { bankName: string; accountName: string; accountNumber: string } }
+  payoutBank: { bankName: string; accountNumber: string; accountName: string } | null
   createdAt: string
   updatedAt: string
 }
@@ -50,6 +51,9 @@ export type AdminOrder = {
   assigned_bank_name_snapshot?: string | null
   assigned_account_name_snapshot?: string | null
   assigned_account_number_snapshot?: string | null
+  payout_bank_name?: string | null
+  payout_account_number?: string | null
+  payout_account_name?: string | null
 }
 export type AdminAsset = { id: string; symbol: string; name: string; is_active: boolean; sell_rate_ngn: string | null; sell_rate_published: boolean; homepage_market: boolean }
 export type AdminWallet = { id: string; token_symbol: string; label: string; address: string; is_active: boolean }
@@ -137,6 +141,7 @@ export const api = {
   lookupOrder: (orderCode: string, whatsapp: string) => request<{ accessToken: string; expiresIn: number }>('/customer/orders/lookup', { method: 'POST', body: { orderCode, whatsapp } }),
   customerOrder: (orderCode: string, token: string) => request<{ order: CustomerOrderSummary }>(`/customer/orders/${encodeURIComponent(orderCode)}`, { customerToken: token }),
   customerMessages: (orderCode: string, token: string) => request<{ messages: OrderMessage[] }>(`/customer/orders/${encodeURIComponent(orderCode)}/messages`, { customerToken: token }),
+  saveCustomerPayoutBank: (orderCode: string, token: string, input: { bankName: string; accountNumber: string; accountName: string }) => request<{ payoutBank: { bankName: string; accountNumber: string; accountName: string } }>(`/customer/orders/${encodeURIComponent(orderCode)}/payout-bank`, { method: 'POST', body: input, customerToken: token }),
   customerMessage: (orderCode: string, token: string, body: string, type: 'TEXT' | 'TRANSACTION_REFERENCE' = 'TEXT') => request<{ message: { id: string; created_at: string } }>(`/customer/orders/${encodeURIComponent(orderCode)}/messages`, { method: 'POST', body: { body, type }, customerToken: token }),
   customerOffer: (orderCode: string, token: string, unitRateNgn: string) => request<{ offer: AdminOffer }>(`/customer/orders/${encodeURIComponent(orderCode)}/offers`, { method: 'POST', body: { unitRateNgn }, customerToken: token }),
   customerAcceptOffer: (orderCode: string, token: string, offerId: string) => request<{ status: OrderStatus }>(`/customer/orders/${encodeURIComponent(orderCode)}/accept-offer`, { method: 'POST', body: { offerId }, customerToken: token }),
