@@ -29,7 +29,9 @@ app.use(cors({
 }))
 app.use(express.json({ limit: '32kb' }))
 app.use(cookieParser())
-app.use(rateLimit({ windowMs: 15 * 60 * 1000, limit: 180, standardHeaders: 'draft-8', legacyHeaders: false }))
+const readRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 1800, standardHeaders: 'draft-8', legacyHeaders: false, skip: (request) => !['GET', 'HEAD'].includes(request.method) })
+const writeRateLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 180, standardHeaders: 'draft-8', legacyHeaders: false, skip: (request) => ['GET', 'HEAD', 'OPTIONS'].includes(request.method) })
+app.use(readRateLimit, writeRateLimit)
 
 app.get('/health', (_request, response) => {
   response.status(200).json({ status: 'ok' })

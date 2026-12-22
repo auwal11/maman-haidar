@@ -1,26 +1,34 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import useSWR from 'swr'
-import { ApiError, api, getTrackedOrders, isColdStart, removeTrackedOrder, saveTrackedOrder, shouldPauseChatPolling, type CustomerOrderSummary, type OrderMessage, type OrderStatus, type OrderType, type PublicAsset, type TrackedOrder } from '../lib/api'
+import { ApiError, api, getTrackedOrders, isColdStart, removeTrackedOrder, saveTrackedOrder, shouldPauseChatPolling, type CustomerOrderOffer, type CustomerOrderSummary, type OrderMessage, type OrderStatus, type OrderType, type PublicAsset, type TrackedOrder } from '../lib/api'
 import { t, type Locale } from '../lib/copy'
-import { BottomNav, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, formatNaira, formatQuantity, formatRateNaira, type CustomerTab } from './ui'
+import { BottomNav, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type CustomerTab } from './ui'
 
 export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
   const [tab, setTab] = useState<CustomerTab>('home')
   const [sellSymbol, setSellSymbol] = useState('')
   const [created, setCreated] = useState<{ order: CustomerOrderSummary; token: string } | null>(null)
+  const [confirmationVisible, setConfirmationVisible] = useState(false)
   const [activeOrderCode, setActiveOrderCode] = useState(() => getTrackedOrders()[0]?.orderCode ?? '')
   const [accessToken, setAccessToken] = useState(() => getTrackedOrders()[0]?.customerToken ?? '')
   const [savedOrders, setSavedOrders] = useState<TrackedOrder[]>(() => getTrackedOrders())
   const updateSavedOrderStatus = useCallback((code: string, status: OrderStatus) => {
     const saved = getTrackedOrders().find((order) => order.orderCode === code)
     if (saved && saved.status !== status) { saveTrackedOrder({ ...saved, status }); setSavedOrders(getTrackedOrders()) }
-  }, [])
+    if (code === created?.order.orderCode && status !== 'NEW') setConfirmationVisible(false)
+  }, [created?.order.orderCode])
   const [lookupCode, setLookupCode] = useState('')
   const [lookupPhone, setLookupPhone] = useState('')
   const [lookupError, setLookupError] = useState('')
   const assets = useSWR('public-assets', api.publicAssets, { revalidateOnFocus: true, shouldRetryOnError: false })
   const settings = useSWR('public-settings', api.publicSettings, { revalidateOnFocus: false, shouldRetryOnError: false })
   const list = assets.data?.assets ?? []
+
+  useEffect(() => {
+    if (!created || tab !== 'track' || !confirmationVisible) return
+    const timeout = window.setTimeout(() => setConfirmationVisible(false), 6000)
+    return () => window.clearTimeout(timeout)
+  }, [created, tab, confirmationVisible])
 
   function openSell(symbol?: string) {
     if (symbol) setSellSymbol(symbol)
@@ -37,6 +45,7 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
       const saved = { orderCode: code, customerToken: found.accessToken, type: detail.type, symbol: detail.symbol, quantity: detail.quantity, createdAt: detail.createdAt, status: detail.status }
       saveTrackedOrder(saved)
       setSavedOrders(getTrackedOrders())
+      setConfirmationVisible(false)
       setAccessToken(found.accessToken)
       setActiveOrderCode(code)
     } catch (error) {
@@ -46,6 +55,7 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
 
   function openCreatedOrder() {
     if (!created) return
+    setConfirmationVisible(false)
     setAccessToken(created.token)
     setActiveOrderCode(created.order.orderCode)
     setSavedOrders(getTrackedOrders())
@@ -59,20 +69,20 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
       <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} />
       <main className="page-content" key={tab}>
         {tab === 'home' && <Home locale={locale} assets={list} loading={assets.isLoading} error={assets.error} retry={() => void assets.mutate()} supportUrl={settings.data?.whatsappSupportUrl ?? null} openBuy={() => { setCreated(null); setTab('buy') }} openSell={openSell} openTrack={() => setTab('track')} />}
-        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
-        {tab === 'sell' && <OrderForm type="SELL" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'SELL' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
-        {tab === 'track' && created && <CreatedCard created={created} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} openChat={openCreatedOrder} />}
-        {tab === 'track' && <TrackPage locale={locale} lookupCode={lookupCode} setLookupCode={setLookupCode} lookupPhone={lookupPhone} setLookupPhone={setLookupPhone} lookupOrder={lookupOrder} lookupError={lookupError} activeOrderCode={activeOrderCode} accessToken={accessToken} savedOrders={savedOrders} selectOrder={(saved) => { setAccessToken(saved.customerToken); setActiveOrderCode(saved.orderCode) }} onRemove={(code) => { removeTrackedOrder(code); setSavedOrders(getTrackedOrders()) }} onStatusChange={updateSavedOrderStatus} supportUrl={settings.data?.whatsappSupportUrl ?? null} />}
+        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
+        {tab === 'sell' && <OrderForm type="SELL" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'SELL' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
+        {tab === 'track' && created && confirmationVisible && <ConfirmationBanner created={created} locale={locale} onDismiss={() => setConfirmationVisible(false)} openOrder={openCreatedOrder} />}
+        {tab === 'track' && <TrackPage locale={locale} lookupCode={lookupCode} setLookupCode={setLookupCode} lookupPhone={lookupPhone} setLookupPhone={setLookupPhone} lookupOrder={lookupOrder} lookupError={lookupError} activeOrderCode={activeOrderCode} accessToken={accessToken} savedOrders={savedOrders} selectOrder={(saved) => { setConfirmationVisible(false); setAccessToken(saved.customerToken); setActiveOrderCode(saved.orderCode) }} onRemove={(code) => { removeTrackedOrder(code); setSavedOrders(getTrackedOrders()) }} onStatusChange={updateSavedOrderStatus} supportUrl={settings.data?.whatsappSupportUrl ?? null} />}
       </main>
       <BottomNav current={tab} onChange={(next) => { setTab(next as CustomerTab); if (next !== 'buy' && next !== 'sell') setCreated(null) }} locale={locale} badgeCount={savedOrders.filter((order) => !['COMPLETED', 'CANCELLED'].includes(order.status ?? 'NEW')).length} />
     </div>
   )
 }
 
-function whatsappOrderLink(supportUrl: string | null, order: Pick<CustomerOrderSummary, 'orderCode' | 'type' | 'symbol' | 'quantity'>, token?: string) {
+function whatsappOrderLink(supportUrl: string | null, order: Pick<CustomerOrderSummary, 'orderCode' | 'type' | 'symbol' | 'quantity'>) {
   const digits = supportUrl ? new URL(supportUrl).pathname.replace(/\D/g, '') : ''
   if (!digits) return null
-  const text = [`Order ID: ${order.orderCode}`, `Type: ${order.type}`, token ? `Token: ${token}` : `Token: ${order.symbol}`, `Quantity: ${order.quantity}`].join('\n')
+  const text = [`Order ID: ${order.orderCode}`, `Type: ${order.type}`, `Token: ${order.symbol}`, `Quantity: ${order.quantity}`].join('\n')
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`
 }
 
@@ -116,7 +126,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
       </section>
 
       {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noreferrer"><span>{t(locale, 'support')}</span><span aria-hidden="true">↗</span></a>}
-      <footer className="site-footer"><span>MAMAN HAIDAR</span><span>{t(locale, 'tagline')}</span><a className="footer-admin-link" href="/admin">{t(locale, 'adminPortal')}</a></footer>
+      <footer className="site-footer"><span>MAMAN HAIDAR</span><span>{t(locale, 'tagline')}</span></footer>
     </div>
   )
 }
@@ -203,10 +213,14 @@ function CreatedCard({ created, locale, supportUrl, openChat }: { created: { ord
       <h1>{t(locale, 'orderCreated')}</h1>
       <div className="order-code-card"><div><small>{t(locale, 'orderId')}</small><strong className="mono">{created.order.orderCode}</strong></div><Button variant="outline" className="small-button" onClick={() => void copyCode()}>{copied ? t(locale, 'copied') : t(locale, 'copy')}</Button></div>
       <dl className="summary-grid"><div><dt>{t(locale, 'token')}</dt><dd className="mono">{formatQuantity(created.order.quantity)} {created.order.symbol}</dd></div><div><dt>{t(locale, 'orderStatus')}</dt><dd><StatusPill status={created.order.status} locale={locale} /></dd></div></dl>
-      {whatsappOrderLink(supportUrl, created.order, created.order.symbol) && <a className="button button-outline whatsapp-action" href={whatsappOrderLink(supportUrl, created.order, created.order.symbol) ?? undefined} target="_blank" rel="noreferrer">{t(locale, 'chatAdminWhatsapp')}<span aria-hidden="true">↗</span></a>}
+      {whatsappOrderLink(supportUrl, created.order) && <a className="whatsapp-pill" href={whatsappOrderLink(supportUrl, created.order) ?? undefined} target="_blank" rel="noreferrer"><WhatsAppIcon />{t(locale, 'whatsappSupport')}</a>}
       <Button onClick={openChat}>{t(locale, 'openChat')}<span aria-hidden="true">→</span></Button>
     </section>
   )
+}
+
+function ConfirmationBanner({ created, locale, onDismiss, openOrder }: { created: { order: CustomerOrderSummary; token: string }; locale: Locale; onDismiss: () => void; openOrder: () => void }) {
+  return <aside className="order-confirmation-banner" role="status"><span className="confirmation-check" aria-hidden="true">✓</span><button type="button" className="confirmation-open" onClick={openOrder}><strong>{t(locale, 'orderCreated')}</strong><span className="mono">{created.order.orderCode} · {formatQuantity(created.order.quantity)} {created.order.symbol}</span></button><button type="button" className="confirmation-dismiss" aria-label={t(locale, 'dismiss')} onClick={onDismiss}>×</button></aside>
 }
 
 function TrackPage({ locale, lookupCode, setLookupCode, lookupPhone, setLookupPhone, lookupOrder, lookupError, activeOrderCode, accessToken, savedOrders, selectOrder, onRemove, onStatusChange, supportUrl }: {
@@ -221,7 +235,7 @@ function TrackPage({ locale, lookupCode, setLookupCode, lookupPhone, setLookupPh
   }
   return (
     <section className="track-view">
-      <PageTitle title={t(locale, 'trackTitle')} subtitle={t(locale, 'trackBody')} />
+      {(!savedOrders.length || showLookup) && <PageTitle title={t(locale, 'trackTitle')} subtitle={t(locale, 'trackBody')} />}
       <section className="saved-orders-section"><SectionTitle title={t(locale, 'myOrders')} action={<span className="count-badge mono">{savedOrders.length}</span>} />
         {savedOrders.length ? <div className="saved-orders-list">{savedOrders.map((saved) => <SavedOrderCard key={saved.orderCode} saved={saved} locale={locale} active={activeOrderCode === saved.orderCode} onSelect={() => selectOrder(saved)} onRemove={onRemove} onStatusChange={onStatusChange} />)}</div> : <EmptyState>{t(locale, 'noSavedOrders')}</EmptyState>}
       </section>
@@ -241,9 +255,11 @@ function TrackPage({ locale, lookupCode, setLookupCode, lookupPhone, setLookupPh
 function SavedOrderCard({ saved, locale, active, onSelect, onRemove, onStatusChange }: { saved: TrackedOrder; locale: Locale; active: boolean; onSelect: () => void; onRemove: (code: string) => void; onStatusChange: (code: string, status: OrderStatus) => void }) {
   const detail = useSWR(`saved-order:${saved.orderCode}`, () => api.customerOrder(saved.orderCode, saved.customerToken), { refreshInterval: 0, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   useEffect(() => { if (detail.data?.order.status) onStatusChange(saved.orderCode, detail.data.order.status) }, [detail.data?.order.status, onStatusChange, saved.orderCode])
-  const status = detail.data?.order.status ?? saved.status ?? 'NEW'
+  const status = saved.status ?? detail.data?.order.status ?? 'NEW'
   const terminal = status === 'COMPLETED' || status === 'CANCELLED'
-  return <article className={`saved-order-card${active ? ' selected' : ''}`}><button type="button" className="saved-order-open" onClick={onSelect}><span className="saved-order-main"><strong className="mono">{saved.orderCode}</strong><StatusPill status={status} locale={locale} /></span><span className="saved-order-meta">{saved.type} · {formatQuantity(saved.quantity)} {saved.symbol} · {t(locale, 'token')}: {saved.customerToken.slice(0, 14)}…</span></button>{terminal && <button className="remove-order-button" type="button" onClick={() => onRemove(saved.orderCode)}>{t(locale, 'removeThisDevice')}</button>}</article>
+  const createdAt = new Date(saved.createdAt)
+  const shortDate = Number.isNaN(createdAt.getTime()) ? '' : createdAt.toLocaleDateString(locale === 'ha' ? 'ha-NG' : 'en-NG', { month: 'short', day: 'numeric' })
+  return <article className={`saved-order-card${active ? ' selected' : ''}`}><button type="button" className="saved-order-open" onClick={onSelect}><span className="saved-order-main"><span className={`type-chip type-${saved.type.toLowerCase()}`}>{saved.type}</span><strong className="saved-order-quantity">{formatQuantity(saved.quantity)} {saved.symbol}</strong><StatusPill status={status} locale={locale} /></span><span className="saved-order-meta"><span className="mono">{saved.orderCode}</span>{shortDate && <time className="order-date" dateTime={saved.createdAt}>{shortDate}</time>}</span></button>{terminal && <button className="remove-order-button" type="button" onClick={() => onRemove(saved.orderCode)}>{t(locale, 'removeThisDevice')}</button>}</article>
 }
 
 function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { orderCode: string; token: string; locale: Locale; supportUrl: string | null; onStatusChange: (code: string, status: OrderStatus) => void }) {
@@ -253,20 +269,22 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
   const [offerRate, setOfferRate] = useState('')
   const [inlineError, setInlineError] = useState('')
   const [busyAction, setBusyAction] = useState('')
-  const [confirmCancel, setConfirmCancel] = useState(false)
-  const [actionSuccess, setActionSuccess] = useState('')
-  const order = useSWR(`customer-order:${orderCode}`, () => api.customerOrder(orderCode, token), { refreshInterval: 2500, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
-  const messages = useSWR(`customer-messages:${orderCode}`, () => api.customerMessages(orderCode, token), { refreshInterval: 2500, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
+  const [offerPanelOpen, setOfferPanelOpen] = useState(false)
+  const [referenceOpen, setReferenceOpen] = useState(false)
+  const [payoutOpen, setPayoutOpen] = useState(false)
+  const chatLogRef = useRef<HTMLDivElement>(null)
+  const messageInputRef = useRef<HTMLTextAreaElement>(null)
+  const order = useSWR(`customer-order:${orderCode}`, () => api.customerOrder(orderCode, token), { refreshInterval: 5000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
+  const messages = useSWR(`customer-messages:${orderCode}`, () => api.customerMessages(orderCode, token), { refreshInterval: 5000, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   const data = order.data?.order
   useEffect(() => { if (data?.status) onStatusChange(orderCode, data.status) }, [data?.status, onStatusChange, orderCode])
+  useEffect(() => { const log = chatLogRef.current; if (log) log.scrollTop = log.scrollHeight }, [messages.data?.messages.length, data?.offers?.length])
 
   async function runAction(key: string, action: () => Promise<unknown>) {
-    setBusyAction(key); setInlineError(''); setActionSuccess('')
+    setBusyAction(key); setInlineError('')
     try {
       await action()
-      setActionSuccess(key)
       await Promise.all([order.mutate(), messages.mutate()])
-      window.setTimeout(() => setActionSuccess(''), 1600)
     } catch (error) {
       setInlineError(error instanceof Error && 'status' in error && (error as { status: number }).status === 409 ? 'conflict' : isColdStart(error) ? 'cold' : 'error')
     } finally { setBusyAction('') }
@@ -278,7 +296,7 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
     if (!body) { setInlineError(type === 'TEXT' ? 'message' : 'reference'); return }
     await runAction(type, async () => {
       await api.customerMessage(orderCode, token, body, type === 'PAYOUT_BANK' ? 'TEXT' : type)
-      if (type === 'TEXT') setMessage(''); else if (type === 'TRANSACTION_REFERENCE') setReference(''); else setPayoutBank({ bankName: '', accountNumber: '', accountName: '' })
+      if (type === 'TEXT') { setMessage(''); if (messageInputRef.current) messageInputRef.current.style.height = 'auto' } else if (type === 'TRANSACTION_REFERENCE') { setReference(''); setReferenceOpen(false) } else { setPayoutBank({ bankName: '', accountNumber: '', accountName: '' }); setPayoutOpen(false) }
     })
   }
 
@@ -287,57 +305,67 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
     return <div className="empty-state" role="status">{locale === 'en' ? 'Loading your order…' : 'Ana loda odarka…'}</div>
   }
   const pendingOffer = data.pendingOffer
-  const canCancel = data.status === 'NEW' || data.status === 'QUOTED'
+  const canCancel = ['NEW', 'QUOTED'].includes(data.status)
   const canNegotiate = ['NEW', 'QUOTED'].includes(data.status) && (data.type === 'BUY' || data.sellRateSnapshotNgn === null)
   const isClosed = ['CANCELLED', 'COMPLETED'].includes(data.status)
   const actionText = data.requiredNextAction ? t(locale, `next_${data.requiredNextAction}` as never) : t(locale, 'instructionWait')
+
+  const sentReference = Boolean((messages.data?.messages ?? []).some((entry) => entry.message_type === 'TRANSACTION_REFERENCE' || entry.messageType === 'TRANSACTION_REFERENCE'))
+  const sentPayoutBank = (messages.data?.messages ?? []).some((entry) => { try { return JSON.parse(entry.body)?.kind === 'PAYOUT_BANK' } catch { return false } })
+  const chatEvents = [
+    ...(data.offers ?? []).map((offer) => ({ kind: 'offer' as const, id: `offer-${offer.id}`, createdAt: offer.createdAt, offer })),
+    ...(messages.data?.messages ?? []).map((message) => ({ kind: 'message' as const, id: message.id, createdAt: message.created_at ?? message.createdAt ?? '', message })),
+  ].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+  const historical = ['INCOMING_VERIFIED', 'COMPLETED', 'CANCELLED'].includes(data.status)
+  const whatsappUrl = whatsappOrderLink(supportUrl, data)
+  const activeStage = data.status === 'NEW' ? 0 : data.status === 'QUOTED' ? 1 : data.status === 'PRICE_AGREED' ? 2 : ['INSTRUCTIONS_ASSIGNED', 'INCOMING_VERIFIED'].includes(data.status) ? 3 : 4
 
   return (
     <div className="order-chat-view">
       <section className="order-summary-card">
         <div className="order-summary-heading"><div><small>{t(locale, 'orderId')}</small><strong className="mono">{data.orderCode}</strong></div><StatusPill status={data.status} locale={locale} /></div>
-        <div className="order-stats"><div><dt>{t(locale, 'token')}</dt><dd className="mono">{formatQuantity(data.quantity)} {data.symbol}</dd></div><div><dt>{t(locale, 'nextAction')}</dt><dd>{actionText}</dd></div></div>
-        {data.status !== 'CANCELLED' && <ol className="order-stage-track" aria-label={locale === 'en' ? 'Order progress' : 'Ci gaban oda'}>{(['submitted', 'chatStage', 'agreedStage', 'verifyStage', 'doneStage'] as const).map((stage, index) => {
-          const activeStage = data.status === 'NEW' ? 0 : data.status === 'QUOTED' ? 1 : data.status === 'PRICE_AGREED' ? 2 : data.status === 'INSTRUCTIONS_ASSIGNED' || data.status === 'INCOMING_VERIFIED' ? 3 : 4
-          return <li className={index <= activeStage ? 'reached' : ''} aria-current={index === activeStage ? 'step' : undefined} key={stage}><span>{index + 1}</span><small>{t(locale, stage)}</small></li>
-        })}</ol>}
-        {data.sellRateSnapshotNgn && <span className="locked-rate-badge">{t(locale, 'lockedPublishedRate')}: {formatRateNaira(data.sellRateSnapshotNgn)} / {data.symbol}</span>}
-        {data.sellRateSnapshotNgn && <div className="snapshot-row"><span>{t(locale, 'initialEstimate')}</span><strong className="mono">{formatNaira(data.initialEstimatedTotalNgn)} <small>({formatRateNaira(data.sellRateSnapshotNgn)} / {data.symbol})</small></strong></div>}
-        {data.agreedTotalNgn && <div className="locked-row"><span>{t(locale, 'lockedTerms')}</span><strong className="mono math-equation">{formatRateNaira(data.agreedUnitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(data.agreedTotalNgn)}</strong><small>{t(locale, 'lockedTermsNote')}</small></div>}
-        {data.status === 'PRICE_AGREED' && <InlineNotice tone="warning">{t(locale, 'cancelBlocked')}</InlineNotice>}
+        <div className="customer-order-meta"><span className={`type-chip type-${data.type.toLowerCase()}`}>{data.type}</span><strong className="mono">{formatQuantity(data.quantity)} {data.symbol}</strong>{whatsappUrl && <a className="whatsapp-pill" href={whatsappUrl} target="_blank" rel="noreferrer"><WhatsAppIcon />{t(locale, 'whatsappSupport')}</a>}</div>
+        <ol className="order-stage-track" aria-label={locale === 'en' ? 'Order progress' : 'Ci gaban oda'}>{(['submitted', 'chatStage', 'agreedStage', 'verifyStage', 'doneStage'] as const).map((stage, index) => <li className={index <= activeStage ? 'reached' : ''} aria-current={index === activeStage ? 'step' : undefined} key={stage}><span>{index + 1}</span><small>{t(locale, stage)}</small></li>)}</ol>
+        <p className="next-step-line"><strong>{t(locale, 'nextAction')}:</strong> {actionText}</p>
       </section>
 
-      {data.instructions && <section className={`instruction-card${data.status === 'COMPLETED' ? ' historical-record' : ''}`}>
-        {data.status === 'COMPLETED' && <span className="history-label">{t(locale, 'historicalRecord')}</span>}
-        <p className="eyebrow">{data.type === 'SELL' ? t(locale, 'wallet') : t(locale, 'bank')}</p>
-        {data.type === 'SELL' && 'wallet' in data.instructions ? <><h2>{data.instructions.wallet.label}</h2><p className="address-value mono">{data.instructions.wallet.address}</p>{data.status !== 'COMPLETED' && <Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'wallet' in data.instructions ? data.instructions.wallet.address : '')}>{t(locale, 'copyDetails')}</Button>}</> : data.type === 'BUY' && 'bankAccount' in data.instructions ? <><h2>{data.instructions.bankAccount.bankName}</h2><p>{t(locale, 'accountName')}: {data.instructions.bankAccount.accountName}</p><p className="address-value mono">{data.instructions.bankAccount.accountNumber}</p>{data.status !== 'COMPLETED' && <Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'bankAccount' in data.instructions ? data.instructions.bankAccount.accountNumber : '')}>{t(locale, 'copyDetails')}</Button>}</> : null}
-        {!['INCOMING_VERIFIED', 'COMPLETED', 'CANCELLED'].includes(data.status) && <div className="reference-form"><Field label={t(locale, 'sendReference')}><textarea className="form-control textarea-control" placeholder={t(locale, 'referencePlaceholder')} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={2000} /></Field><p className="field-hint">{t(locale, 'referenceNotice')}</p>{actionSuccess === 'TRANSACTION_REFERENCE' && <p className="note-sent" role="status">{t(locale, 'noteSent')}</p>}<Button busy={busyAction === 'TRANSACTION_REFERENCE'} busyLabel={t(locale, 'sendingNote')} state={actionSuccess === 'TRANSACTION_REFERENCE' ? 'success' : undefined} onClick={() => void sendMessage('TRANSACTION_REFERENCE')}>{t(locale, 'submitReference')}</Button></div>}
-      </section>}
-      {whatsappOrderLink(supportUrl, data, data.symbol) && <a className="button button-outline whatsapp-action" href={whatsappOrderLink(supportUrl, data, data.symbol) ?? undefined} target="_blank" rel="noreferrer">{t(locale, 'chatAdminWhatsapp')}<span aria-hidden="true">↗</span></a>}
-      {!data.instructions && <InlineNotice tone="info">{t(locale, 'instructionWait')}</InlineNotice>}
+      {historical ? <section className="active-step-card historical-record"><span className="history-label">{t(locale, 'historicalRecord')}</span><strong>{t(locale, `status_${data.status}` as never)}</strong>{data.agreedTotalNgn && <span className="historical-price mono">{formatRateNaira(data.agreedUnitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(data.agreedTotalNgn)}</span>}</section>
+        : data.status === 'PRICE_AGREED' ? <section className="active-step-card"><span className="step-label">{t(locale, 'lockedTerms')}</span><strong className="step-price mono">{formatRateNaira(data.agreedUnitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(data.agreedTotalNgn)}</strong><p className="field-hint">{t(locale, 'lockedTermsNote')}</p><InlineNotice tone="warning">{t(locale, 'cancelBlocked')}</InlineNotice></section>
+          : data.status === 'INSTRUCTIONS_ASSIGNED' && data.instructions ? <section className="active-step-card instruction-card"><span className="step-label">{data.type === 'SELL' ? t(locale, 'wallet') : t(locale, 'bank')}</span>
+            {data.type === 'SELL' && 'wallet' in data.instructions ? <><h2>{data.instructions.wallet.label}</h2><p className="address-value mono">{data.instructions.wallet.address}</p><Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'wallet' in data.instructions ? data.instructions.wallet.address : '')}>{t(locale, 'copyDetails')}</Button></> : data.type === 'BUY' && 'bankAccount' in data.instructions ? <><h2>{data.instructions.bankAccount.bankName}</h2><p>{t(locale, 'accountName')}: {data.instructions.bankAccount.accountName}</p><p className="address-value mono">{data.instructions.bankAccount.accountNumber}</p><Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'bankAccount' in data.instructions ? data.instructions.bankAccount.accountNumber : '')}>{t(locale, 'copyDetails')}</Button></> : null}
+            {sentReference && !referenceOpen ? <button className="sent-note-chip" type="button" onClick={() => setReferenceOpen(true)}>{t(locale, 'noteSent')} · {t(locale, 'addAnotherNote')}</button> : <details className="step-disclosure" open={referenceOpen} onToggle={(event) => setReferenceOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{t(locale, 'sendReference')}</summary><div className="disclosure-panel"><Field label={t(locale, 'sendReference')}><textarea className="form-control textarea-control" placeholder={t(locale, data.type === 'BUY' ? 'referencePlaceholderBuy' : 'referencePlaceholderSell')} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={2000} /></Field><p className="field-hint">{t(locale, 'referenceNotice')}</p><Button busy={busyAction === 'TRANSACTION_REFERENCE'} busyLabel={t(locale, 'sendingNote')} onClick={() => void sendMessage('TRANSACTION_REFERENCE')}>{t(locale, 'submitReference')}</Button></div></details>}
+            {data.type === 'SELL' && <details className="step-disclosure payout-disclosure" open={payoutOpen} onToggle={(event) => setPayoutOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{sentPayoutBank ? t(locale, 'payoutSent') : t(locale, 'payoutBankTitle')}</summary><div className="disclosure-panel"><Field label={t(locale, 'bankName')}><input className="form-control" value={payoutBank.bankName} onChange={(event) => setPayoutBank({ ...payoutBank, bankName: event.target.value })} maxLength={100} /></Field><Field label={t(locale, 'accountNumber')}><input className="form-control mono" inputMode="numeric" value={payoutBank.accountNumber} onChange={(event) => setPayoutBank({ ...payoutBank, accountNumber: event.target.value })} maxLength={40} /></Field><Field label={t(locale, 'accountName')}><input className="form-control" value={payoutBank.accountName} onChange={(event) => setPayoutBank({ ...payoutBank, accountName: event.target.value })} maxLength={150} /></Field>{inlineError === 'payoutBank' && <InlineNotice tone="error">{t(locale, 'payoutBankRequired')}</InlineNotice>}<Button disabled={Boolean(busyAction)} busy={busyAction === 'PAYOUT_BANK'} busyLabel={t(locale, 'sendingNote')} onClick={() => void sendMessage('PAYOUT_BANK')}>{t(locale, 'sendPayoutBank')}</Button></div></details>}
+          </section>
+            : canNegotiate ? <section className="active-step-card"><span className="step-label">{t(locale, 'offer')}</span>{pendingOffer && <div className="offer-card"><div className="offer-top"><span className="eyebrow">{t(locale, 'offer')}</span><span className="offer-by">{pendingOffer.offeredBy === 'ADMIN' ? t(locale, 'supportTeam') : t(locale, 'you')}</span></div><strong className="offer-equation mono">{formatRateNaira(pendingOffer.unitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(pendingOffer.totalNgn)}</strong>{pendingOffer.note && <p>{pendingOffer.note}</p>}{pendingOffer.offeredBy === 'ADMIN' ? <Button busy={busyAction === 'accept'} busyLabel={t(locale, 'accepting')} disabled={busyAction !== ''} onClick={() => void runAction('accept', () => api.customerAcceptOffer(orderCode, token, pendingOffer.id))}>{t(locale, 'acceptOffer')}</Button> : <span className="waiting-pill">{t(locale, 'pendingOffer')}</span>}</div>}
+              {canNegotiate && pendingOffer?.offeredBy !== 'CUSTOMER' && <details className="step-disclosure offer-disclosure" open={offerPanelOpen} onToggle={(event) => setOfferPanelOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{t(locale, 'suggestDifferentRate')}</summary><div className="disclosure-panel"><Field label={t(locale, 'unitRate')}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={offerRate} onChange={(event) => setOfferRate(event.target.value)} /></Field><p className="math-preview mono">{offerRate ? `${formatRateNaira(offerRate)} × ${formatQuantity(data.quantity)} = ${formatNaira(Number(offerRate) * Number(data.quantity))}` : '—'}</p><Button variant="outline" busy={busyAction === 'offer'} busyLabel={t(locale, 'sendingOffer')} disabled={!offerRate || Number(offerRate) <= 0 || busyAction !== ''} onClick={() => void runAction('offer', async () => { await api.customerOffer(orderCode, token, offerRate); setOfferRate(''); setOfferPanelOpen(false) })}>{t(locale, 'submitOffer')}</Button></div></details>}
+            </section> : <section className="active-step-card"><span className="step-label">{data.sellRateSnapshotNgn ? t(locale, 'lockedPublishedRate') : t(locale, 'nextAction')}</span>{data.sellRateSnapshotNgn && <strong className="step-price mono">{formatRateNaira(data.sellRateSnapshotNgn)} / {data.symbol}</strong>}<p className="field-hint">{data.sellRateSnapshotNgn ? t(locale, 'instructionWait') : actionText}</p></section>}
 
-      {pendingOffer && (data.type === 'BUY' || data.sellRateSnapshotNgn === null) && <section className="offer-card"><div className="offer-top"><span className="eyebrow">{t(locale, 'offer')}</span><span className="offer-by">{pendingOffer.offeredBy === 'ADMIN' ? (locale === 'en' ? 'MAMAN HAIDAR' : 'MAMAN HAIDAR') : t(locale, 'pending')}</span></div><strong className="offer-equation mono">{formatRateNaira(pendingOffer.unitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(pendingOffer.totalNgn)}</strong>{pendingOffer.note && <p>{pendingOffer.note}</p>}{pendingOffer.offeredBy === 'ADMIN' && <Button busy={busyAction === 'accept'} busyLabel={t(locale, 'updateOrder')} state={actionSuccess === 'accept' ? 'success' : undefined} disabled={busyAction !== ''} onClick={() => void runAction('accept', () => api.customerAcceptOffer(orderCode, token, pendingOffer.id))}>{t(locale, 'acceptOffer')}<span aria-hidden="true">→</span></Button>}{pendingOffer.offeredBy === 'CUSTOMER' && <p className="field-hint">{t(locale, 'pendingOffer')}</p>}</section>}
-
-      {canNegotiate && <section className="offer-form-card"><SectionTitle title={t(locale, 'makeOffer')} /><Field label={t(locale, 'unitRate')}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={offerRate} onChange={(event) => setOfferRate(event.target.value)} /></Field><p className="math-preview mono">{offerRate ? `${formatRateNaira(offerRate)} × ${formatQuantity(data.quantity)} = ${formatNaira(Number(offerRate) * Number(data.quantity))}` : '—'}</p><Button variant="outline" busy={busyAction === 'offer'} busyLabel={t(locale, 'updateOrder')} state={actionSuccess === 'offer' ? 'success' : undefined} disabled={!offerRate || Number(offerRate) <= 0 || busyAction !== ''} onClick={() => void runAction('offer', () => api.customerOffer(orderCode, token, offerRate))}>{t(locale, 'submitOffer')}<span aria-hidden="true">→</span></Button></section>}
-
-      {data.type === 'SELL' && ['PRICE_AGREED', 'INSTRUCTIONS_ASSIGNED'].includes(data.status) && <section className="payout-bank-card"><SectionTitle title={t(locale, 'payoutBankTitle')} /><Field label={t(locale, 'bankName')}><input className="form-control" value={payoutBank.bankName} onChange={(event) => setPayoutBank({ ...payoutBank, bankName: event.target.value })} maxLength={100} /></Field><Field label={t(locale, 'accountNumber')}><input className="form-control mono" inputMode="numeric" value={payoutBank.accountNumber} onChange={(event) => setPayoutBank({ ...payoutBank, accountNumber: event.target.value })} maxLength={40} /></Field><Field label={t(locale, 'accountName')}><input className="form-control" value={payoutBank.accountName} onChange={(event) => setPayoutBank({ ...payoutBank, accountName: event.target.value })} maxLength={150} /></Field>{inlineError === 'payoutBank' && <InlineNotice tone="error">{t(locale, 'payoutBankRequired')}</InlineNotice>}<Button disabled={Boolean(busyAction)} busy={busyAction === 'PAYOUT_BANK'} busyLabel={t(locale, 'sendingNote')} onClick={() => void sendMessage('PAYOUT_BANK')}>{t(locale, 'sendPayoutBank')}</Button></section>}
+      {inlineError && <InlineNotice tone={inlineError === 'cold' ? 'warning' : 'error'} onRetry={inlineError === 'cold' ? () => { setInlineError(''); void order.mutate() } : undefined} retryLabel={t(locale, 'retry')}>{inlineError === 'conflict' ? t(locale, 'conflict') : inlineError === 'cold' ? t(locale, 'coldStart') : t(locale, inlineError === 'reference' ? 'errorReference' : inlineError === 'message' ? 'errorRequired' : 'genericError')}</InlineNotice>}
       <section className="chat-card">
-        <div className="chat-heading"><div><p className="eyebrow">{t(locale, 'officialHistory')}</p><h2>{t(locale, 'conversation')}</h2></div><span className="live-chip"><i /> {t(locale, 'live')}</span></div>
+        <div className="chat-heading"><h2><span className="chat-heading-icon" aria-hidden="true">◌</span>{t(locale, 'messages')}</h2><span className="live-chip"><i /> {t(locale, 'live')}</span></div>
         {messages.error && <InlineNotice tone="warning" onRetry={() => void messages.mutate()} retryLabel={t(locale, 'retry')}>{t(locale, isColdStart(messages.error) ? 'coldStart' : 'genericError')}</InlineNotice>}
-        <div className="chat-log" aria-live="polite">{(messages.data?.messages ?? []).map((entry) => <MessageBubble key={entry.id} message={entry} locale={locale} />)}{!messages.isLoading && !messages.data?.messages.length && <p className="chat-empty">{t(locale, 'noMessages')}</p>}</div>
-        {inlineError && <InlineNotice tone={inlineError === 'cold' ? 'warning' : 'error'} onRetry={inlineError === 'cold' ? () => { setInlineError(''); void order.mutate() } : undefined} retryLabel={t(locale, 'retry')}>{inlineError === 'conflict' ? t(locale, 'conflict') : inlineError === 'cold' ? t(locale, 'coldStart') : t(locale, inlineError === 'reference' ? 'errorReference' : inlineError === 'message' ? 'errorRequired' : 'genericError')}</InlineNotice>}
-        {!isClosed && <div className="chat-composer"><textarea className="form-control chat-input" rows={2} placeholder={t(locale, 'messagePlaceholder')} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={4000} /><Button className="send-button" disabled={!message.trim() || busyAction !== ''} busy={busyAction === 'TEXT'} busyLabel={t(locale, 'updateOrder')} state={actionSuccess === 'TEXT' ? 'success' : undefined} onClick={() => void sendMessage('TEXT')}>{t(locale, 'send')}</Button></div>}
+        <div className="chat-log" ref={chatLogRef} aria-live="polite">{chatEvents.map((event) => event.kind === 'offer' ? <OfferEventCard key={event.id} offer={event.offer} quantity={data.quantity} symbol={data.symbol} locale={locale} /> : <MessageBubble key={event.id} message={event.message} locale={locale} />)}{!messages.isLoading && !chatEvents.length && <p className="chat-empty"><span className="chat-empty-icon" aria-hidden="true">◌</span>{t(locale, 'noMessages')}</p>}</div>
+        {!isClosed && <div className="chat-composer"><textarea ref={messageInputRef} className="form-control chat-input" rows={1} placeholder={t(locale, 'messagePlaceholder')} value={message} onChange={(event) => { setMessage(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 112)}px` }} maxLength={4000} /><Button className="send-button" aria-label={t(locale, 'send')} disabled={!message.trim() || busyAction !== ''} busy={busyAction === 'TEXT'} busyLabel={t(locale, 'sendingMessage')} onClick={() => void sendMessage('TEXT')}>↑</Button></div>}
       </section>
-      {canCancel && <div className="cancel-row">{confirmCancel ? <><span>{t(locale, 'cancelConfirm')}</span><Button variant="danger" className="small-button" busy={busyAction === 'cancel'} busyLabel={t(locale, 'updateOrder')} onClick={() => void runAction('cancel', () => api.customerCancel(orderCode, token))}>{t(locale, 'cancel')}</Button><Button variant="subtle" className="small-button" onClick={() => setConfirmCancel(false)}>{t(locale, 'keepOrder')}</Button></> : <Button variant="subtle" className="cancel-trigger" onClick={() => setConfirmCancel(true)}>{t(locale, 'cancelOrder')}</Button>}</div>}
+      {canCancel && <details className="cancel-details"><summary>{t(locale, 'cancelOrder')}</summary><div className="cancel-row"><span>{t(locale, 'cancelConfirm')}</span><Button variant="danger" className="small-button" busy={busyAction === 'cancel'} busyLabel={t(locale, 'cancelling')} onClick={() => void runAction('cancel', () => api.customerCancel(orderCode, token))}>{t(locale, 'cancel')}</Button></div></details>}
     </div>
   )
 }
 
+function OfferEventCard({ offer, quantity, symbol, locale }: { offer: CustomerOrderOffer; quantity: string; symbol: string; locale: Locale }) {
+  const status = offer.status === 'PENDING' ? t(locale, 'pending') : offer.status === 'ACCEPTED' ? t(locale, 'agreed') : t(locale, 'offerSuperseded')
+  const time = new Date(offer.createdAt).toLocaleTimeString(locale === 'ha' ? 'ha-NG' : 'en-NG', { hour: 'numeric', minute: '2-digit' })
+  return <article className="offer-event-card"><span className="message-kind-badge">{t(locale, 'offer')} · {offer.offeredBy === 'CUSTOMER' ? t(locale, 'you') : t(locale, 'supportTeam')}</span><strong className="mono">{formatRateNaira(offer.unitRateNgn)} × {formatQuantity(quantity)} {symbol} = {formatNaira(offer.totalNgn)}</strong><span className="offer-event-status">{status}</span>{offer.note && <p>{offer.note}</p>}<time dateTime={offer.createdAt}>{time}</time></article>
+}
+
 function MessageBubble({ message, locale }: { message: OrderMessage; locale: Locale }) {
-  const kind = message.sender.toLowerCase()
-  const sender = message.sender === 'ADMIN' ? 'MAMAN HAIDAR' : t(locale, message.sender === 'CUSTOMER' ? 'you' : 'system')
+  const sender = message.sender === 'ADMIN' ? t(locale, 'supportTeam') : t(locale, message.sender === 'CUSTOMER' ? 'you' : 'system')
+  const side = message.sender === 'SYSTEM' ? 'system' : message.sender === 'CUSTOMER' ? 'outgoing' : 'incoming'
   let payout: { kind?: string; bankName?: string; accountNumber?: string; accountName?: string } | null = null
   try { const parsed = JSON.parse(message.body); if (parsed?.kind === 'PAYOUT_BANK') payout = parsed } catch { /* ordinary text message */ }
   const paymentNote = message.message_type === 'TRANSACTION_REFERENCE' || message.messageType === 'TRANSACTION_REFERENCE'
-  return <div className={`chat-bubble bubble-${kind}`}><small>{sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{!payout && <p>{message.body}</p>}</div>
+  const offerEvent = message.message_type === 'OFFER' || message.messageType === 'OFFER'
+  const timestamp = message.created_at ?? message.createdAt
+  const time = timestamp ? new Date(timestamp).toLocaleTimeString(locale === 'ha' ? 'ha-NG' : 'en-NG', { hour: 'numeric', minute: '2-digit' }) : ''
+  return <article className={`chat-bubble bubble-${side}${paymentNote || offerEvent || payout ? ' bubble-event' : ''}`}><small>{sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{offerEvent && <span className="message-kind-badge offer-badge">{t(locale, 'offer')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{!payout && <p>{message.body}</p>}{time && <time dateTime={timestamp}>{time}</time>}</article>
 }

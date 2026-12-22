@@ -3,6 +3,7 @@ export type OrderStatus = 'NEW' | 'QUOTED' | 'PRICE_AGREED' | 'INSTRUCTIONS_ASSI
 export type PublicAsset = { symbol: string; name: string; sellRateNgn: string | null; homepageMarket: boolean }
 export type PublicSettings = { whatsappSupportUrl: string | null }
 export type TrackedOrder = { orderCode: string; customerToken: string; type: OrderType; symbol: string; quantity: string; createdAt: string; status?: OrderStatus }
+export type CustomerOrderOffer = { id: string; offeredBy: 'ADMIN' | 'CUSTOMER'; unitRateNgn: string; totalNgn: string; note: string | null; status: string; createdAt: string }
 export type CustomerOrderSummary = {
   orderCode: string
   type: OrderType
@@ -14,7 +15,8 @@ export type CustomerOrderSummary = {
   initialEstimatedTotalNgn: string | null
   agreedUnitRateNgn: string | null
   agreedTotalNgn: string | null
-  pendingOffer: { id: string; offeredBy: string; unitRateNgn: string; totalNgn: string; note: string | null; status: string; createdAt: string } | null
+  pendingOffer: CustomerOrderOffer | null
+  offers?: CustomerOrderOffer[]
   requiredNextAction: string
   instructions: null | { wallet: { label: string; address: string } } | { bankAccount: { bankName: string; accountName: string; accountNumber: string } }
   createdAt: string
@@ -57,6 +59,7 @@ export type AssetInput = { symbol?: string; name?: string; isActive?: boolean; s
 export type WalletInput = { tokenSymbol?: string; label?: string; address?: string; isActive?: boolean }
 export type BankInput = { bankName?: string; accountName?: string; accountNumber?: string; isActive?: boolean }
 export type Report = { range: string; buy_volume_ngn: string; sell_volume_ngn: string; completed_count: number; total_completed_volume_ngn: string }
+export type AdminNotificationSnapshot = { order_code: string; order_type: OrderType; token_symbol: string; quantity: string; status: OrderStatus; updated_at: string; latest_customer_message_id: string | null; latest_payment_note_id: string | null; latest_customer_offer_id: string | null }
 export type AdminSession = { admin: { id: string; email: string }; csrfToken?: string; expiresAt?: string }
 
 export class ApiError extends Error {
@@ -118,6 +121,7 @@ export const api = {
   adminMe: () => request<{ admin: { id: string; email: string } }>('/admin/auth/me'),
   adminLogout: () => request<void>('/admin/auth/logout', { method: 'POST', body: {}, adminMutation: true }),
   adminOverview: () => request<AdminOverview>('/admin/overview'),
+  adminNotifications: () => request<{ orders: AdminNotificationSnapshot[] }>('/admin/notifications'),
   adminOrders: (status?: string) => request<{ orders: AdminOrder[] }>(`/admin/orders${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   adminOrder: (orderCode: string) => request<AdminOrderDetail>(`/admin/orders/${encodeURIComponent(orderCode)}`),
   adminOffer: (orderCode: string, unitRateNgn: string) => request<{ offer: AdminOffer }>(`/admin/orders/${encodeURIComponent(orderCode)}/offers`, { method: 'POST', body: { unitRateNgn }, adminMutation: true }),

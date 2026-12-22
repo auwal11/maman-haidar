@@ -128,12 +128,12 @@ function navIcon(tab: CustomerTab | AdminTab): string {
   return icons[tab]
 }
 
-export function BottomSheet({ title, subtitle, onClose, children, footer, locale }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; locale: Locale }) {
+export function BottomSheet({ title, subtitle, onClose, children, footer, locale, headerActions }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; locale: Locale; headerActions?: ReactNode }) {
   return (
     <div className="sheet-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section className="bottom-sheet" role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-handle" />
-        <header className="sheet-header"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><button className="icon-button" type="button" aria-label={t(locale, 'close')} onClick={onClose}>×</button></header>
+        <header className="sheet-header"><div className="sheet-title"><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><div className="sheet-header-actions">{headerActions}<button className="icon-button" type="button" aria-label={t(locale, 'close')} onClick={onClose}>×</button></div></header>
         <div className="sheet-content">{children}</div>
         {footer && <footer className="sheet-footer">{footer}</footer>}
       </section>
@@ -143,4 +143,8 @@ export function BottomSheet({ title, subtitle, onClose, children, footer, locale
 
 export function EmptyState({ children }: { children: ReactNode }) {
   return <div className="empty-state">{children}</div>
+}
+
+export function WhatsAppIcon() {
+  return <svg className="whatsapp-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.52 3.48A11.87 11.87 0 0 0 12.08 0C5.52 0 .18 5.34.18 11.9c0 2.1.55 4.15 1.6 5.96L.08 24l6.28-1.65a11.9 11.9 0 0 0 5.7 1.45h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42ZM12.07 21.8a9.9 9.9 0 0 1-5.04-1.38l-.36-.21-3.73.98 1-3.64-.23-.37a9.87 9.87 0 0 1-1.52-5.28c0-5.46 4.45-9.9 9.91-9.9 2.65 0 5.14 1.03 7.01 2.9a9.84 9.84 0 0 1 2.9 7.01c0 5.46-4.45 9.9-9.91 9.9Zm5.43-7.41c-.3-.15-1.77-.87-2.04-.97-.28-.1-.48-.15-.68.15-.2.3-.78.97-.95 1.17-.18.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.47-.89-.79-1.49-1.77-1.67-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.53-.08-.15-.68-1.63-.93-2.23-.25-.58-.5-.5-.68-.51h-.58c-.2 0-.53.08-.8.38-.28.3-1.05 1.02-1.05 2.5 0 1.47 1.08 2.9 1.23 3.1.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.37.2 1.89.12.58-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.18-1.42-.08-.13-.28-.2-.58-.35Z" /></svg>
 }
