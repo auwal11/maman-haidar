@@ -114,12 +114,32 @@ export const orderOffers = pgTable('order_offers', {
   index('order_offers_order_created_idx').on(table.orderId, table.createdAt),
 ])
 
+export type OfficialReceiptSnapshot = {
+  receiptNumber: string
+  orderCode: string
+  type: 'SELL' | 'BUY'
+  status: 'PAID'
+  issuedAt: string
+  assetSymbol: string
+  assetName: string
+  quantity: string
+  agreedUnitRateNgn: string
+  agreedTotalNgn: string
+  actualCompletedTotalNgn: string
+  payoutBank?: { bankName: string; accountNumber: string; accountName: string }
+  assignedWallet?: { label: string; address: string }
+  assignedBank?: { bankName: string; accountNumber: string; accountName: string }
+  destinationNote?: string
+  paymentNote?: string
+}
+
 export const orderMessages = pgTable('order_messages', {
   id: uuid('id').defaultRandom().primaryKey(),
   orderId: uuid('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
   sender: text('sender').notNull(),
   messageType: text('message_type').notNull().default('TEXT'),
   body: text('body').notNull(),
+  receiptSnapshotJson: jsonb('receipt_snapshot_json').$type<OfficialReceiptSnapshot | null>(),
   createdAt: createdAt(),
 }, (table) => [index('order_messages_order_created_idx').on(table.orderId, table.createdAt)])
 

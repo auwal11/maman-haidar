@@ -127,9 +127,11 @@ CREATE TABLE IF NOT EXISTS order_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   sender text NOT NULL CHECK (sender IN ('ADMIN', 'CUSTOMER', 'SYSTEM')),
-  message_type text NOT NULL DEFAULT 'TEXT' CHECK (message_type IN ('TEXT', 'TRANSACTION_REFERENCE', 'SYSTEM')),
+  message_type text NOT NULL DEFAULT 'TEXT' CHECK (message_type IN ('TEXT', 'TRANSACTION_REFERENCE', 'SYSTEM', 'OFFICIAL_RECEIPT')),
   body text NOT NULL CHECK (length(trim(body)) BETWEEN 1 AND 4000),
-  created_at timestamptz NOT NULL DEFAULT now()
+  receipt_snapshot_json jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT order_messages_receipt_snapshot_check CHECK ((message_type = 'OFFICIAL_RECEIPT') = (receipt_snapshot_json IS NOT NULL))
 );
 
 CREATE TABLE IF NOT EXISTS order_events (
@@ -168,6 +170,17 @@ CREATE INDEX IF NOT EXISTS orders_status_created_idx ON orders(status, created_a
 CREATE INDEX IF NOT EXISTS orders_type_status_created_idx ON orders(order_type, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS orders_whatsapp_code_idx ON orders(whatsapp_e164, order_code);
 CREATE INDEX IF NOT EXISTS order_messages_order_created_idx ON order_messages(order_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS order_messages_one_official_receipt_per_order_idx ON order_messages(order_id) WHERE message_type = 'OFFICIAL_RECEIPT';
+CREATE OR REPLACE FUNCTION protect_official_receipt_snapshot() RETURNS trigger AS $$
+BEGIN
+  IF OLD.receipt_snapshot_json IS NOT NULL AND OLD.receipt_snapshot_json IS DISTINCT FROM NEW.receipt_snapshot_json THEN
+    RAISE EXCEPTION 'Official receipt snapshots are immutable';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS order_messages_protect_receipt_snapshot ON order_messages;
+CREATE TRIGGER order_messages_protect_receipt_snapshot BEFORE UPDATE ON order_messages FOR EACH ROW EXECUTE FUNCTION protect_official_receipt_snapshot();
 CREATE INDEX IF NOT EXISTS order_events_order_created_idx ON order_events(order_id, created_at);
 CREATE INDEX IF NOT EXISTS order_offers_order_created_idx ON order_offers(order_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS order_financials_recorded_idx ON order_financials(recorded_at DESC);

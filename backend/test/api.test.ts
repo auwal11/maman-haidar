@@ -145,7 +145,6 @@ test('admin and customer API security and transactional order flow', { timeout: 
     await assert.rejects(pool.query("UPDATE orders SET assigned_wallet_address_snapshot='tampered' WHERE order_code=$1", [sell.order.orderCode]))
     await assert.rejects(pool.query("UPDATE orders SET agreed_unit_rate_ngn=999 WHERE order_code=$1", [sell.order.orderCode]))
     await assert.rejects(pool.query("UPDATE orders SET sell_rate_snapshot_ngn=999 WHERE order_code=$1", [sell.order.orderCode]))
-
     const invalidNaira = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38.000' })
     assert.equal(invalidNaira.status, 400)
     assert.deepEqual(await invalidNaira.json(), { error: 'Enter a whole Naira amount or up to 2 decimal places (do not use \'.\' for thousands)' })
@@ -156,12 +155,26 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const verified = await adminPost(`/api/admin/orders/${sell.order.orderCode}/verify-incoming`, { verificationReference: 'ADMIN-VERIFIED-REF' })
     assert.equal(verified.status, 200)
     assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'INCOMING_VERIFIED')
+    const preCompletionMessages = await call(`${orderPath}/messages`, { token: lookupToken }).then((response) => response.json()) as any
+    assert.equal(preCompletionMessages.messages.some((message: any) => message.message_type === 'OFFICIAL_RECEIPT'), false)
+    const missingPayout = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38' })
+    assert.equal(missingPayout.status, 400)
+    const payoutBank = await customerPost(`${orderPath}/messages`, { type: 'TEXT', body: JSON.stringify({ kind: 'PAYOUT_BANK', bankName: 'Customer Bank', accountNumber: '0123456789', accountName: 'Test Customer' }) }, lookupToken)
+    assert.equal(payoutBank.status, 201)
     const fulfillment = await adminPost(`/api/admin/orders/${sell.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '38' })
     assert.equal(fulfillment.status, 200)
     assert.equal((await call(orderPath, { token: lookupToken }).then((r) => r.json()) as any).order.status, 'COMPLETED')
     const fixedDetails = await call(`/api/admin/orders/${sell.order.orderCode}`, { admin: true })
     assert.equal(fixedDetails.status, 200)
-    assert.doesNotMatch(JSON.stringify(await fixedDetails.json()), /realized_profit_ngn|realizedProfitNgn/i)
+    const sellDetail = await fixedDetails.json() as any
+    assert.doesNotMatch(JSON.stringify(sellDetail), /realized_profit_ngn|realizedProfitNgn/i)
+    const sellReceiptMessage = sellDetail.messages.find((message: any) => message.message_type === 'OFFICIAL_RECEIPT')
+    assert.ok(sellReceiptMessage)
+    assert.equal(sellReceiptMessage.receipt_snapshot_json.payoutBank.accountNumber, '0123456789')
+    assert.equal(sellReceiptMessage.receipt_snapshot_json.actualCompletedTotalNgn, '38')
+    assert.equal(sellReceiptMessage.receipt_snapshot_json.type, 'SELL')
+    assert.equal((await call(orderPath + '/messages', { token: lookupToken }).then((response) => response.json()) as any).messages.filter((message: any) => message.message_type === 'OFFICIAL_RECEIPT').length, 1)
+    await assert.rejects(pool.query("UPDATE order_messages SET receipt_snapshot_json='{}'::jsonb WHERE id=$1", [sellReceiptMessage.id]), /immutable/i)
 
     const askSell = await createOrder('SELL', askSymbol)
     assert.equal(askSell.order.sellRateSnapshotNgn, null)
@@ -185,6 +198,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
 
     const buy = await createOrder('BUY')
     assert.equal((await call(`/api/customer/orders/${buy.order.orderCode}`, { token: sell.accessToken })).status, 401)
+    assert.equal((await call(`${orderPath}/messages`, { token: buy.accessToken })).status, 401)
     const buyPath = `/api/customer/orders/${buy.order.orderCode}`
     const buyQuote = await adminPost(`/api/admin/orders/${buy.order.orderCode}/offers`, { unitRateNgn: '50' })
     assert.equal(buyQuote.status, 201)
@@ -193,7 +207,17 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/assign-instructions`, { bankAccountId: bankId })).status, 200)
     assert.equal((await call(buyPath, { token: buy.accessToken }).then((r) => r.json()) as any).order.instructions.bankAccount.accountNumber, '0000000000')
     assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/verify-incoming`, { verificationReference: 'BANK-VERIFIED-REF' })).status, 200)
-    assert.equal((await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99' })).status, 200)
+    const buyDeliveryNote = await customerPost(`${buyPath}/messages`, { type: 'TEXT', body: JSON.stringify({ kind: 'DELIVERY_NOTE', note: 'Customer wallet ending 7890' }) }, buy.accessToken)
+    assert.equal(buyDeliveryNote.status, 201)
+    const buyFulfillment = await adminPost(`/api/admin/orders/${buy.order.orderCode}/confirm-fulfillment`, { completedTotalNgn: '99' })
+    assert.equal(buyFulfillment.status, 200)
+    const buyDetails = await call(`/api/admin/orders/${buy.order.orderCode}`, { admin: true }).then((response) => response.json()) as any
+    const buyReceiptMessage = buyDetails.messages.find((message: any) => message.message_type === 'OFFICIAL_RECEIPT')
+    assert.ok(buyReceiptMessage)
+    assert.equal(buyReceiptMessage.receipt_snapshot_json.type, 'BUY')
+    assert.equal(buyReceiptMessage.receipt_snapshot_json.assignedBank.accountNumber, '0000000000')
+    assert.equal(buyReceiptMessage.receipt_snapshot_json.destinationNote, 'Customer wallet ending 7890')
+    assert.doesNotMatch(JSON.stringify(buyReceiptMessage.receipt_snapshot_json), /realized_profit_ngn|realizedProfitNgn/i)
 
     const customerCancel = await createOrder('BUY')
     assert.equal((await customerPost(`/api/customer/orders/${customerCancel.order.orderCode}/cancel`, {}, customerCancel.accessToken)).status, 200)

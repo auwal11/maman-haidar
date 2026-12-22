@@ -28,7 +28,8 @@ export type CustomerOrderSummary = {
   updatedAt: string
 }
 export type CreatedOrder = Pick<CustomerOrderSummary, 'orderCode' | 'type' | 'symbol' | 'name' | 'quantity' | 'status' | 'sellRateSnapshotNgn' | 'initialEstimatedTotalNgn'>
-export type OrderMessage = { id: string; sender: 'ADMIN' | 'CUSTOMER' | 'SYSTEM'; message_type?: string; messageType?: string; body: string; created_at?: string; createdAt?: string }
+export type OfficialReceiptSnapshot = { receiptNumber: string; orderCode: string; type: OrderType; status: 'PAID'; issuedAt: string; assetSymbol: string; assetName: string; quantity: string; agreedUnitRateNgn: string; agreedTotalNgn: string; actualCompletedTotalNgn: string; payoutBank?: { bankName: string; accountNumber: string; accountName: string }; assignedWallet?: { label: string; address: string }; assignedBank?: { bankName: string; accountNumber: string; accountName: string }; destinationNote?: string; paymentNote?: string }
+export type OrderMessage = { id: string; sender: 'ADMIN' | 'CUSTOMER' | 'SYSTEM'; message_type?: string; messageType?: string; body: string; receipt_snapshot_json?: OfficialReceiptSnapshot | null; created_at?: string; createdAt?: string }
 export type AdminOrder = {
   id: string
   order_code: string
@@ -151,7 +152,7 @@ export const api = {
   adminAcceptOffer: (orderCode: string, offerId: string) => request<{ status: OrderStatus }>(`/admin/orders/${encodeURIComponent(orderCode)}/accept-offer`, { method: 'POST', body: { offerId }, adminMutation: true }),
   assignInstructions: (orderCode: string, input: { walletId?: string; bankAccountId?: string }) => request(`/admin/orders/${encodeURIComponent(orderCode)}/assign-instructions`, { method: 'POST', body: input, adminMutation: true }),
   verifyIncoming: (orderCode: string, verificationReference: string, note: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/verify-incoming`, { method: 'POST', body: { verificationReference, note }, adminMutation: true }),
-  confirmFulfillment: (orderCode: string, completedTotalNgn: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/confirm-fulfillment`, { method: 'POST', body: { completedTotalNgn }, adminMutation: true }),
+  confirmFulfillment: (orderCode: string, input: { completedTotalNgn: string; note?: string; deliveryNote?: string; payoutBankOverride?: { bankName: string; accountNumber: string; accountName: string } }) => request<{ status: OrderStatus; receipt: OfficialReceiptSnapshot }>(`/admin/orders/${encodeURIComponent(orderCode)}/confirm-fulfillment`, { method: 'POST', body: input, adminMutation: true }),
   adminCancel: (orderCode: string, reason: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/cancel`, { method: 'POST', body: { reason }, adminMutation: true }),
   adminMessage: (orderCode: string, body: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/messages`, { method: 'POST', body: { body }, adminMutation: true }),
   adminAssets: () => request<{ assets: AdminAsset[] }>('/admin/assets'),

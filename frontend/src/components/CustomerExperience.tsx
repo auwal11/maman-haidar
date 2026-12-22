@@ -3,6 +3,7 @@ import useSWR from 'swr'
 import { ApiError, api, getTrackedOrders, isColdStart, removeTrackedOrder, saveTrackedOrder, shouldPauseChatPolling, type CustomerOrderOffer, type CustomerOrderSummary, type OrderMessage, type OrderStatus, type OrderType, type PublicAsset, type TrackedOrder } from '../lib/api'
 import { t, type Locale } from '../lib/copy'
 import { InquiryTrack, NoticeSection } from './NoticeExperience'
+import { OfficialReceiptCard } from './OfficialReceiptCard'
 import { getTrackedInquiries, type TrackedInquiry } from '../lib/api'
 import { BottomNav, Button, EmptyState, Field, Header, InlineNotice, PageTitle, SectionTitle, StatusPill, WhatsAppIcon, formatNaira, formatQuantity, formatRateNaira, type CustomerTab } from './ui'
 
@@ -294,6 +295,7 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
   const [message, setMessage] = useState('')
   const [reference, setReference] = useState('')
   const [payoutBank, setPayoutBank] = useState({ bankName: '', accountNumber: '', accountName: '' })
+  const [deliveryNote, setDeliveryNote] = useState('')
   const [offerRate, setOfferRate] = useState('')
   const [inlineError, setInlineError] = useState('')
   const [busyAction, setBusyAction] = useState('')
@@ -328,6 +330,15 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
     })
   }
 
+  async function sendDeliveryNote() {
+    const note = deliveryNote.trim()
+    if (!note) { setInlineError('deliveryNote'); return }
+    await runAction('delivery-note', async () => {
+      await api.customerMessage(orderCode, token, JSON.stringify({ kind: 'DELIVERY_NOTE', note }), 'TEXT')
+      setDeliveryNote('')
+    })
+  }
+
   if (order.isLoading || !data) {
     if (order.error) return <InlineNotice tone={isColdStart(order.error) ? 'warning' : 'error'} onRetry={() => void order.mutate()} retryLabel={t(locale, 'retry')}>{t(locale, isColdStart(order.error) ? 'coldStart' : 'unauthorized')}</InlineNotice>
     return <div className="empty-state" role="status">{locale === 'en' ? 'Loading your order…' : 'Ana loda odarka…'}</div>
@@ -340,6 +351,7 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
 
   const sentReference = Boolean((messages.data?.messages ?? []).some((entry) => entry.message_type === 'TRANSACTION_REFERENCE' || entry.messageType === 'TRANSACTION_REFERENCE'))
   const sentPayoutBank = (messages.data?.messages ?? []).some((entry) => { try { return JSON.parse(entry.body)?.kind === 'PAYOUT_BANK' } catch { return false } })
+  const sentDeliveryNote = (messages.data?.messages ?? []).some((entry) => { try { return entry.sender === 'CUSTOMER' && JSON.parse(entry.body)?.kind === 'DELIVERY_NOTE' } catch { return false } })
   const chatEvents = [
     ...(data.offers ?? []).map((offer) => ({ kind: 'offer' as const, id: `offer-${offer.id}`, createdAt: offer.createdAt, offer })),
     ...(messages.data?.messages ?? []).map((message) => ({ kind: 'message' as const, id: message.id, createdAt: message.created_at ?? message.createdAt ?? '', message })),
@@ -363,6 +375,7 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
             {data.type === 'SELL' && 'wallet' in data.instructions ? <><h2>{data.instructions.wallet.label}</h2><p className="address-value mono">{data.instructions.wallet.address}</p><Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'wallet' in data.instructions ? data.instructions.wallet.address : '')}>{t(locale, 'copyDetails')}</Button></> : data.type === 'BUY' && 'bankAccount' in data.instructions ? <><h2>{data.instructions.bankAccount.bankName}</h2><p>{t(locale, 'accountName')}: {data.instructions.bankAccount.accountName}</p><p className="address-value mono">{data.instructions.bankAccount.accountNumber}</p><Button variant="outline" className="small-button" onClick={() => void navigator.clipboard.writeText(data.instructions && 'bankAccount' in data.instructions ? data.instructions.bankAccount.accountNumber : '')}>{t(locale, 'copyDetails')}</Button></> : null}
             {sentReference && !referenceOpen ? <button className="sent-note-chip" type="button" onClick={() => setReferenceOpen(true)}>{t(locale, 'noteSent')} · {t(locale, 'addAnotherNote')}</button> : <details className="step-disclosure" open={referenceOpen} onToggle={(event) => setReferenceOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{t(locale, 'sendReference')}</summary><div className="disclosure-panel"><Field label={t(locale, 'sendReference')}><textarea className="form-control textarea-control" placeholder={t(locale, data.type === 'BUY' ? 'referencePlaceholderBuy' : 'referencePlaceholderSell')} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={2000} /></Field><p className="field-hint">{t(locale, 'referenceNotice')}</p><Button busy={busyAction === 'TRANSACTION_REFERENCE'} busyLabel={t(locale, 'sendingNote')} onClick={() => void sendMessage('TRANSACTION_REFERENCE')}>{t(locale, 'submitReference')}</Button></div></details>}
             {data.type === 'SELL' && <details className="step-disclosure payout-disclosure" open={payoutOpen} onToggle={(event) => setPayoutOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{sentPayoutBank ? t(locale, 'payoutSent') : t(locale, 'payoutBankTitle')}</summary><div className="disclosure-panel"><Field label={t(locale, 'bankName')}><input className="form-control" value={payoutBank.bankName} onChange={(event) => setPayoutBank({ ...payoutBank, bankName: event.target.value })} maxLength={100} /></Field><Field label={t(locale, 'accountNumber')}><input className="form-control mono" inputMode="numeric" value={payoutBank.accountNumber} onChange={(event) => setPayoutBank({ ...payoutBank, accountNumber: event.target.value })} maxLength={40} /></Field><Field label={t(locale, 'accountName')}><input className="form-control" value={payoutBank.accountName} onChange={(event) => setPayoutBank({ ...payoutBank, accountName: event.target.value })} maxLength={150} /></Field>{inlineError === 'payoutBank' && <InlineNotice tone="error">{t(locale, 'payoutBankRequired')}</InlineNotice>}<Button disabled={Boolean(busyAction)} busy={busyAction === 'PAYOUT_BANK'} busyLabel={t(locale, 'sendingNote')} onClick={() => void sendMessage('PAYOUT_BANK')}>{t(locale, 'sendPayoutBank')}</Button></div></details>}
+            {data.type === 'BUY' && <details className="step-disclosure" open={!sentDeliveryNote}><summary>{sentDeliveryNote ? t(locale, 'deliveryNoteSent') : t(locale, 'deliveryNote')}</summary><div className="disclosure-panel"><Field label={t(locale, 'deliveryNote')}><textarea className="form-control textarea-control" value={deliveryNote} onChange={(event) => setDeliveryNote(event.target.value)} maxLength={500} placeholder={t(locale, 'deliveryNoteHint')} /></Field><Button disabled={!deliveryNote.trim() || Boolean(busyAction)} busy={busyAction === 'delivery-note'} busyLabel={t(locale, 'sendingDeliveryNote')} onClick={() => void sendDeliveryNote()}>{t(locale, 'sendDeliveryNote')}</Button></div></details>}
           </section>
             : canNegotiate ? <section className="active-step-card"><span className="step-label">{t(locale, 'offer')}</span>{pendingOffer && <div className="offer-card"><div className="offer-top"><span className="eyebrow">{t(locale, 'offer')}</span><span className="offer-by">{pendingOffer.offeredBy === 'ADMIN' ? t(locale, 'supportTeam') : t(locale, 'you')}</span></div><strong className="offer-equation mono">{formatRateNaira(pendingOffer.unitRateNgn)} × {formatQuantity(data.quantity)} = {formatNaira(pendingOffer.totalNgn)}</strong>{pendingOffer.note && <p>{pendingOffer.note}</p>}{pendingOffer.offeredBy === 'ADMIN' ? <Button busy={busyAction === 'accept'} busyLabel={t(locale, 'accepting')} disabled={busyAction !== ''} onClick={() => void runAction('accept', () => api.customerAcceptOffer(orderCode, token, pendingOffer.id))}>{t(locale, 'acceptOffer')}</Button> : <span className="waiting-pill">{t(locale, 'pendingOffer')}</span>}</div>}
               {canNegotiate && pendingOffer?.offeredBy !== 'CUSTOMER' && <details className="step-disclosure offer-disclosure" open={offerPanelOpen} onToggle={(event) => setOfferPanelOpen((event.currentTarget as HTMLDetailsElement).open)}><summary>{t(locale, 'suggestDifferentRate')}</summary><div className="disclosure-panel"><Field label={t(locale, 'unitRate')}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={offerRate} onChange={(event) => setOfferRate(event.target.value)} /></Field><p className="math-preview mono">{offerRate ? `${formatRateNaira(offerRate)} × ${formatQuantity(data.quantity)} = ${formatNaira(Number(offerRate) * Number(data.quantity))}` : '—'}</p><Button variant="outline" busy={busyAction === 'offer'} busyLabel={t(locale, 'sendingOffer')} disabled={!offerRate || Number(offerRate) <= 0 || busyAction !== ''} onClick={() => void runAction('offer', async () => { await api.customerOffer(orderCode, token, offerRate); setOfferRate(''); setOfferPanelOpen(false) })}>{t(locale, 'submitOffer')}</Button></div></details>}
@@ -387,13 +400,15 @@ function OfferEventCard({ offer, quantity, symbol, locale }: { offer: CustomerOr
 }
 
 function MessageBubble({ message, locale }: { message: OrderMessage; locale: Locale }) {
+  if ((message.message_type === 'OFFICIAL_RECEIPT' || message.messageType === 'OFFICIAL_RECEIPT') && message.receipt_snapshot_json) return <OfficialReceiptCard receipt={message.receipt_snapshot_json} locale={locale} />
   const sender = message.sender === 'ADMIN' ? t(locale, 'supportTeam') : t(locale, message.sender === 'CUSTOMER' ? 'you' : 'system')
   const side = message.sender === 'SYSTEM' ? 'system' : message.sender === 'CUSTOMER' ? 'outgoing' : 'incoming'
   let payout: { kind?: string; bankName?: string; accountNumber?: string; accountName?: string } | null = null
-  try { const parsed = JSON.parse(message.body); if (parsed?.kind === 'PAYOUT_BANK') payout = parsed } catch { /* ordinary text message */ }
+  let destinationNote: string | null = null
+  try { const parsed = JSON.parse(message.body); if (parsed?.kind === 'PAYOUT_BANK') payout = parsed; if (parsed?.kind === 'DELIVERY_NOTE' && typeof parsed.note === 'string') destinationNote = parsed.note } catch { /* ordinary text message */ }
   const paymentNote = message.message_type === 'TRANSACTION_REFERENCE' || message.messageType === 'TRANSACTION_REFERENCE'
   const offerEvent = message.message_type === 'OFFER' || message.messageType === 'OFFER'
   const timestamp = message.created_at ?? message.createdAt
   const time = timestamp ? new Date(timestamp).toLocaleTimeString(locale === 'ha' ? 'ha-NG' : 'en-NG', { hour: 'numeric', minute: '2-digit' }) : ''
-  return <article className={`chat-bubble bubble-${side}${paymentNote || offerEvent || payout ? ' bubble-event' : ''}`}><small>{sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{offerEvent && <span className="message-kind-badge offer-badge">{t(locale, 'offer')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{!payout && <p>{message.body}</p>}{time && <time dateTime={timestamp}>{time}</time>}</article>
+  return <article className={`chat-bubble bubble-${side}${paymentNote || offerEvent || payout || destinationNote ? ' bubble-event' : ''}`}><small>{sender}</small>{paymentNote && <span className="message-kind-badge">{t(locale, 'sentNotice')} · {t(locale, 'paymentNote')}</span>}{offerEvent && <span className="message-kind-badge offer-badge">{t(locale, 'offer')}</span>}{payout && <><span className="message-kind-badge payout-badge">{t(locale, 'payoutBankBadge')}</span><p>{t(locale, 'bankName')}: {payout.bankName}</p><p>{t(locale, 'accountName')}: {payout.accountName}</p><p className="mono">{t(locale, 'accountNumber')}: {payout.accountNumber}</p><button className="copy-account-button" type="button" onClick={() => void navigator.clipboard.writeText(payout?.accountNumber ?? '')}>{t(locale, 'copyAccountNumber')}</button></>}{destinationNote && <><span className="message-kind-badge">{t(locale, 'deliveryNote')}</span><p>{destinationNote}</p></>}{!payout && !destinationNote && <p>{message.body}</p>}{time && <time dateTime={timestamp}>{time}</time>}</article>
 }
