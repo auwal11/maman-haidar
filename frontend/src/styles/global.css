@@ -55,14 +55,17 @@ button:disabled { cursor: not-allowed; }
 .quick-token.selected { border-color: var(--primary); background: var(--primary); color: var(--primary-fg); }
 .quick-rate { flex: 0 0 auto; color: var(--accent); font-size: 11px; font-weight: 700; }
 .quick-quantity-wrap { min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1.5px solid var(--input-border); border-radius: 14px; background: var(--bg-canvas); color: var(--text-muted); font-weight: 700; }
-.quick-quantity { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 18px; }
+.quick-quantity { width: 100%; min-width: 0; border: 0; outline: none; background: transparent; box-shadow: none; appearance: none; color: var(--text); font-size: 18px; }
+.quick-quantity:focus, .quick-quantity:focus-visible { border: 0; outline: none; background: transparent; box-shadow: none; }
+.quick-quantity::placeholder { color: var(--text-muted); opacity: .7; }
 .quick-quantity-wrap:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent); }
 .quick-estimate { display: grid; gap: 5px; padding: 13px; border: 1px solid var(--accent-border); border-radius: 14px; background: var(--accent-soft); }
 .quick-estimate-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .quick-estimate-row > span { color: var(--text-2); font-size: 12px; font-weight: 600; }
 .quick-estimate-row strong { color: var(--text); font-size: 20px; }
 .quick-estimate small { color: var(--text-2); font-size: 11px; line-height: 1.5; }
-.quick-trade-card > .button { min-height: 52px; border-radius: 14px; font-size: 14px; }
+.quick-trade-card > .button { min-height: 52px; justify-content: center; gap: .5rem; border-radius: 14px; font-size: 14px; }
+.quick-trade-card > .button > span[aria-hidden="true"] { margin-left: 0; }
 .button { width: 100%; min-width: 0; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 15px; border: 1.5px solid transparent; border-radius: 12px; font: 700 13px/1.25 var(--font-head); text-align: center; text-decoration: none; cursor: pointer; transition: transform 120ms ease, background 140ms ease, border-color 140ms ease, opacity 140ms ease; }
 .button > span[aria-hidden="true"] { margin-left: auto; font: 600 16px/1 var(--font-body); }
 .button-primary { background: var(--primary); color: var(--primary-fg); }

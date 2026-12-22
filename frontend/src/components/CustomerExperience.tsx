@@ -95,10 +95,11 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
   const marketAssets = assets.filter((asset) => asset.homepageMarket)
   const [tradeSide, setTradeSide] = useState<'SELL' | 'BUY'>('SELL')
   const [tradeSymbol, setTradeSymbol] = useState('')
-  const [tradeQuantity, setTradeQuantity] = useState('10')
+  const [tradeQuantity, setTradeQuantity] = useState('')
   const chosenAsset = assets.find((asset) => asset.symbol === tradeSymbol) ?? assets.find((asset) => asset.symbol === 'USDT') ?? assets[0]
   const rate = tradeSide === 'SELL' ? chosenAsset?.sellRateNgn : null
-  const estimate = tradeQuantity && rate ? Number(tradeQuantity) * Number(rate) : null
+  const validTradeQuantity = /^(?:\d+)(?:\.\d{1,8})?$/.test(tradeQuantity) && Number(tradeQuantity) > 0
+  const estimate = validTradeQuantity && rate ? Number(tradeQuantity) * Number(rate) : null
   const amount = estimate !== null && Number.isFinite(estimate) ? `₦${estimate.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'
   return (
     <div className="home-view">
@@ -118,9 +119,9 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
           </div>
           <label className="quick-field">
             <span className="quick-label-row"><span className="field-label">{t(locale, 'quantity')}</span>{rate && <span className="quick-rate mono">{formatRateNaira(rate)} / {chosenAsset?.symbol}</span>}</span>
-            <span className="quick-quantity-wrap"><input className="quick-quantity mono" type="text" inputMode="decimal" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} aria-label={t(locale, 'quantity')} /><span>{chosenAsset?.symbol ?? '—'}</span></span>
+            <span className="quick-quantity-wrap"><input className="quick-quantity mono" type="text" inputMode="decimal" placeholder="0" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} aria-label={t(locale, 'quantity')} /><span>{chosenAsset?.symbol ?? '—'}</span></span>
           </label>
-          <div className="quick-estimate"><div className="quick-estimate-row"><span>{t(locale, 'estimate')}</span><strong className="mono">{amount}</strong></div><small>{tradeQuantity && rate && chosenAsset ? `${tradeQuantity} ${chosenAsset.symbol} × ${formatRateNaira(rate)} = ${amount}` : '—'}</small></div>
+          <div className="quick-estimate"><div className="quick-estimate-row"><span>{t(locale, 'estimate')}</span><strong className="mono">{amount}</strong></div>{validTradeQuantity && rate && chosenAsset && <small>{`${tradeQuantity} ${chosenAsset.symbol} × ${formatRateNaira(rate)} = ${amount}`}</small>}</div>
           <Button onClick={() => tradeSide === 'SELL' ? openSell(chosenAsset?.symbol) : openBuy()}>{t(locale, tradeSide === 'SELL' ? 'startSellOrder' : 'startBuyOrder')}<span aria-hidden="true">→</span></Button>
         </section>
         <Button variant="subtle" className="track-cta" onClick={openTrack}>{t(locale, 'trackOrder')}<span aria-hidden="true">→</span></Button>
@@ -150,7 +151,7 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
         <details><summary>{t(locale, 'faqQ3')}</summary><p>{t(locale, 'faqA3')}</p></details>
       </section>
 
-      {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noreferrer"><span>{t(locale, 'support')}</span><span aria-hidden="true">↗</span></a>}
+      {supportUrl && <a className="support-link" href={supportUrl} target="_blank" rel="noreferrer"><span>{t(locale, 'support')}</span><WhatsAppIcon /></a>}
       <footer className="site-footer"><span>MAMAN HAIDAR</span><span>{t(locale, 'tagline')}</span></footer>
     </div>
   )
