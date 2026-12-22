@@ -9,7 +9,7 @@ import { BottomNav, BottomSheet, Button, EmptyState, Field, Header, InlineNotice
 
 type AdminLiveAlert = { id: string; orderCode?: string; inquiryCode?: string; inquiryTitle?: string; orderType?: OrderType; noticeType?: string; symbol?: string; quantity?: string; kind: 'newOrder' | 'customerMessage' | 'counterOffer' | 'paymentNote' | 'newInquiry' | 'customerInquiryMessage'; createdAt: string }
 
-export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; toggleTheme: () => void }) {
+export function AdminExperience({ locale, setLocale, theme, themeMode, toggleTheme, resetThemeToAuto }: { locale: Locale; setLocale: (locale: Locale) => void; theme: 'light' | 'dark'; themeMode: 'auto' | 'light' | 'dark'; toggleTheme: () => void; resetThemeToAuto: () => void }) {
   const session = useSWR('admin-session', api.adminMe, { shouldRetryOnError: false, revalidateOnFocus: true })
   const authorized = Boolean(session.data?.admin)
   const [tab, setTab] = useState<AdminTab>('overview')
@@ -137,15 +137,15 @@ export function AdminExperience({ locale, setLocale, theme, toggleTheme }: { loc
     finally { setSignOutBusy(false) }
   }
 
-  if (session.isLoading) return <div className="app-shell"><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} admin /><main className="page-content"><div className="empty-state" role="status">{locale === 'en' ? 'Checking administrator session…' : 'Ana duba zaman mai gudanarwa…'}</div></main></div>
-  if (!authorized) return <div className="app-shell"><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} admin /><AdminLogin locale={locale} error={session.error} onSuccess={async () => { await session.mutate() }} /></div>
+  if (session.isLoading) return <div className="app-shell"><Header locale={locale} setLocale={setLocale} theme={theme} themeMode={themeMode} toggleTheme={toggleTheme} resetThemeToAuto={resetThemeToAuto} admin /><main className="page-content"><div className="empty-state" role="status">{locale === 'en' ? 'Checking administrator session…' : 'Ana duba zaman mai gudanarwa…'}</div></main></div>
+  if (!authorized) return <div className="app-shell"><Header locale={locale} setLocale={setLocale} theme={theme} themeMode={themeMode} toggleTheme={toggleTheme} resetThemeToAuto={resetThemeToAuto} admin /><AdminLogin locale={locale} error={session.error} onSuccess={async () => { await session.mutate() }} /></div>
 
   const pendingCount = overview.data?.actionRequired.length ?? 0
   const hasColdStart = [overview.error, orders.error, assets.error, wallets.error, banks.error, settings.error].some(isColdStart)
 
   return (
     <div className="app-shell app-admin">
-      <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} admin onRefresh={() => void refreshAll()} refreshing={refreshing} />
+      <Header locale={locale} setLocale={setLocale} theme={theme} themeMode={themeMode} toggleTheme={toggleTheme} resetThemeToAuto={resetThemeToAuto} admin onRefresh={() => void refreshAll()} refreshing={refreshing} />
       <AdminNotificationCenter locale={locale} alerts={liveAlerts} unreadIds={unreadAlertIds} toast={liveToast} open={alertsOpen} muted={alertsMuted} onToggleOpen={() => { setAlertsOpen((current) => !current); primeAlertAudio() }} onToggleSound={() => { primeAlertAudio(); setAlertsMuted((current) => !current) }} onDismissToast={() => setLiveToast(null)} onSelect={(alert) => { if (alert.inquiryCode) { setSelectedInquiry(alert.inquiryCode); setTab('notices') } else if (alert.orderCode) setSelectedOrder(alert.orderCode); setAlertsOpen(false); setLiveToast(null); setUnreadAlertIds((current) => current.filter((id) => id !== alert.id)) }} />
       <main className="page-content admin-content" key={tab}>
         {globalError && <InlineNotice tone={globalError === 'cold' ? 'warning' : 'error'} onRetry={globalError === 'cold' ? () => void refreshAll() : undefined} retryLabel={t(locale, 'retry')}>{t(locale, globalError === 'cold' ? 'coldStart' : 'genericError')}</InlineNotice>}
