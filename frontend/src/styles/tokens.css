@@ -17,6 +17,7 @@
   --brandmark-ink: #0F172A;
   --brandmark-accent: #F5A623;
   --primary: #0F172A;
+  --hero-gradient: linear-gradient(100deg, #0F172A 0%, #D97706 50%, #0F172A 100%);
   --primary-hover: #1E293B;
   --primary-pressed: #0B1220;
   --primary-soft: #FEF3E2;
@@ -53,6 +54,7 @@
 }
 
 :root[data-theme='dark'] {
+  --hero-gradient: linear-gradient(100deg, #F8FAFC 0%, #F5A623 50%, #F8FAFC 100%);
   --brandmark-outline: #F5A623;
   --brandmark-ink: #F8FAFC;
   --brandmark-accent: #F5A623;
