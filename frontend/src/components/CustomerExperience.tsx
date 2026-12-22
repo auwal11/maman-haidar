@@ -14,7 +14,7 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
   const [created, setCreated] = useState<{ order: CustomerOrderSummary; token: string } | null>(null)
   const [confirmationVisible, setConfirmationVisible] = useState(false)
   const [activeOrderCode, setActiveOrderCode] = useState(() => getTrackedOrders()[0]?.orderCode ?? '')
-  const [accessToken, setAccessToken] = useState(() => getTrackedOrders()[0]?.customerToken ?? '')
+  const [expandedOrderCode, setExpandedOrderCode] = useState('')
   const [savedOrders, setSavedOrders] = useState<TrackedOrder[]>(() => getTrackedOrders())
   const [savedInquiries, setSavedInquiries] = useState<TrackedInquiry[]>(() => getTrackedInquiries())
   const updateSavedOrderStatus = useCallback((code: string, status: OrderStatus) => {
@@ -51,8 +51,8 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
       saveTrackedOrder(saved)
       setSavedOrders(getTrackedOrders())
       setConfirmationVisible(false)
-      setAccessToken(found.accessToken)
       setActiveOrderCode(code)
+      setExpandedOrderCode(code)
     } catch (error) {
       setLookupError(isColdStart(error) ? 'cold' : 'not-found')
     }
@@ -61,8 +61,8 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
   function openCreatedOrder() {
     if (!created) return
     setConfirmationVisible(false)
-    setAccessToken(created.token)
     setActiveOrderCode(created.order.orderCode)
+    setExpandedOrderCode(created.order.orderCode)
     setSavedOrders(getTrackedOrders())
     setLookupCode(created.order.orderCode)
     setLookupPhone('')
@@ -74,10 +74,10 @@ export function CustomerExperience({ locale, setLocale, theme, toggleTheme }: { 
       <Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={toggleTheme} />
       <main className="page-content" key={tab}>
         {tab === 'home' && <Home locale={locale} assets={list} loading={assets.isLoading} error={assets.error} retry={() => void assets.mutate()} supportUrl={settings.data?.whatsappSupportUrl ?? null} openBuy={(symbol) => { setSellSymbol(symbol); setCreated(null); setTab('buy') }} openSell={openSell} openTrack={() => setTab('track')} />}
-        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
-        {tab === 'sell' && <OrderForm type="SELL" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'SELL' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setAccessToken(value.token); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
+        {tab === 'buy' && <OrderForm type="BUY" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'BUY' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
+        {tab === 'sell' && <OrderForm type="SELL" assets={list} loadingAssets={assets.isLoading} initialSymbol={sellSymbol} created={created?.order.type === 'SELL' ? created : null} locale={locale} supportUrl={settings.data?.whatsappSupportUrl ?? null} onCreated={(value) => { setCreated(value); setConfirmationVisible(true); setActiveOrderCode(value.order.orderCode); setSavedOrders(getTrackedOrders()); setTab('track') }} openChat={openCreatedOrder} />}
         {tab === 'track' && created && confirmationVisible && <ConfirmationBanner created={created} locale={locale} onDismiss={() => setConfirmationVisible(false)} openOrder={openCreatedOrder} />}
-        {tab === 'track' && <TrackPage locale={locale} inquiries={savedInquiries} setInquiries={(items) => { localStorage.setItem('maman-haidar:tracked-inquiries', JSON.stringify(items)); setSavedInquiries(items) }} lookupCode={lookupCode} setLookupCode={setLookupCode} lookupPhone={lookupPhone} setLookupPhone={setLookupPhone} lookupOrder={lookupOrder} lookupError={lookupError} activeOrderCode={activeOrderCode} accessToken={accessToken} savedOrders={savedOrders} selectOrder={(saved) => { setConfirmationVisible(false); setAccessToken(saved.customerToken); setActiveOrderCode(saved.orderCode) }} onRemove={(code) => { removeTrackedOrder(code); setSavedOrders(getTrackedOrders()) }} onStatusChange={updateSavedOrderStatus} supportUrl={settings.data?.whatsappSupportUrl ?? null} />}
+        {tab === 'track' && <TrackPage locale={locale} inquiries={savedInquiries} setInquiries={(items) => { localStorage.setItem('maman-haidar:tracked-inquiries', JSON.stringify(items)); setSavedInquiries(items) }} lookupCode={lookupCode} setLookupCode={setLookupCode} lookupPhone={lookupPhone} setLookupPhone={setLookupPhone} lookupOrder={lookupOrder} lookupError={lookupError} activeOrderCode={activeOrderCode} expandedOrderCode={expandedOrderCode} setExpandedOrderCode={setExpandedOrderCode} theme={theme} savedOrders={savedOrders} selectOrder={(saved) => { setConfirmationVisible(false); setActiveOrderCode(saved.orderCode) }} onRemove={(code) => { removeTrackedOrder(code); setSavedOrders(getTrackedOrders()) }} onStatusChange={updateSavedOrderStatus} supportUrl={settings.data?.whatsappSupportUrl ?? null} />}
       </main>
       <BottomNav current={tab} onChange={(next) => { setTab(next as CustomerTab); if (next !== 'buy' && next !== 'sell') setCreated(null) }} locale={locale} badgeCount={savedOrders.filter((order) => !['COMPLETED', 'CANCELLED'].includes(order.status ?? 'NEW')).length} />
     </div>
@@ -251,23 +251,46 @@ function ConfirmationBanner({ created, locale, onDismiss, openOrder }: { created
   return <aside className="order-confirmation-banner" role="status"><span className="confirmation-check" aria-hidden="true">✓</span><button type="button" className="confirmation-open" onClick={openOrder}><strong>{t(locale, 'orderCreated')}</strong><span className="mono">{created.order.orderCode} · {formatQuantity(created.order.quantity)} {created.order.symbol}</span></button><button type="button" className="confirmation-dismiss" aria-label={t(locale, 'dismiss')} onClick={onDismiss}>×</button></aside>
 }
 
-function TrackPage({ locale, inquiries, setInquiries, lookupCode, setLookupCode, lookupPhone, setLookupPhone, lookupOrder, lookupError, activeOrderCode, accessToken, savedOrders, selectOrder, onRemove, onStatusChange, supportUrl }: {
-  locale: Locale; inquiries: TrackedInquiry[]; setInquiries: (items: TrackedInquiry[]) => void; lookupCode: string; setLookupCode: (value: string) => void; lookupPhone: string; setLookupPhone: (value: string) => void; lookupOrder: () => Promise<void>; lookupError: string; activeOrderCode: string; accessToken: string; savedOrders: TrackedOrder[]; selectOrder: (order: TrackedOrder) => void; onRemove: (code: string) => void; onStatusChange: (code: string, status: OrderStatus) => void; supportUrl: string | null
+function TrackPage({ locale, theme, inquiries, setInquiries, lookupCode, setLookupCode, lookupPhone, setLookupPhone, lookupOrder, lookupError, activeOrderCode, expandedOrderCode, setExpandedOrderCode, savedOrders, selectOrder, onRemove, onStatusChange, supportUrl }: {
+  locale: Locale; theme: 'light' | 'dark'; inquiries: TrackedInquiry[]; setInquiries: (items: TrackedInquiry[]) => void; lookupCode: string; setLookupCode: (value: string) => void; lookupPhone: string; setLookupPhone: (value: string) => void; lookupOrder: () => Promise<void>; lookupError: string; activeOrderCode: string; expandedOrderCode: string; setExpandedOrderCode: (code: string) => void; savedOrders: TrackedOrder[]; selectOrder: (order: TrackedOrder) => void; onRemove: (code: string) => void; onStatusChange: (code: string, status: OrderStatus) => void; supportUrl: string | null
 }) {
   const [busy, setBusy] = useState(false)
   const [showLookup, setShowLookup] = useState(false)
   const [trackSegment, setTrackSegment] = useState<'orders' | 'requests'>('orders')
+  const [orderFilter, setOrderFilter] = useState<'all' | 'active' | 'completed'>('all')
+  const [orderSort, setOrderSort] = useState<'newest' | 'oldest'>('newest')
   async function submitLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     try { await lookupOrder() } finally { setBusy(false) }
   }
+  const visibleOrders = [...savedOrders]
+    .filter((saved) => orderFilter === 'all' || (orderFilter === 'completed' ? saved.status === 'COMPLETED' : !['COMPLETED', 'CANCELLED'].includes(saved.status ?? 'NEW')))
+    .sort((left, right) => {
+      const difference = Date.parse(left.createdAt) - Date.parse(right.createdAt)
+      return orderSort === 'newest' ? -difference : difference
+    })
   return (
     <section className="track-view">
       {trackSegment === 'orders' && (!savedOrders.length || showLookup) && <PageTitle title={t(locale, 'trackTitle')} subtitle={t(locale, 'trackBody')} />}
       <div className="segment-control track-segment"><button type="button" className={trackSegment === 'orders' ? 'active' : ''} onClick={() => setTrackSegment('orders')}>{t(locale, 'myOrders')} <span className="count-badge mono">{savedOrders.length}</span></button><button type="button" className={trackSegment === 'requests' ? 'active' : ''} onClick={() => setTrackSegment('requests')}>{locale === 'ha' ? 'Nemana' : 'Requests'} <span className="count-badge mono">{inquiries.length}</span></button></div>
       {trackSegment === 'requests' ? <InquiryTrack locale={locale} entries={inquiries} onEntriesChange={setInquiries} /> : <section className="saved-orders-section"><SectionTitle title={t(locale, 'myOrders')} action={<span className="count-badge mono">{savedOrders.length}</span>} />
-        {savedOrders.length ? <div className="saved-orders-list">{savedOrders.map((saved) => <SavedOrderCard key={saved.orderCode} saved={saved} locale={locale} active={activeOrderCode === saved.orderCode} onSelect={() => selectOrder(saved)} onRemove={onRemove} onStatusChange={onStatusChange} />)}</div> : <EmptyState>{t(locale, 'noSavedOrders')}</EmptyState>}
+        {savedOrders.length > 0 && <div className="saved-orders-toolbar">
+          <div className="saved-order-filters" role="group" aria-label={t(locale, 'filter')}>
+            {(['all', 'active', 'completed'] as const).map((filter) => <button key={filter} type="button" aria-pressed={orderFilter === filter} className={orderFilter === filter ? 'selected' : ''} onClick={() => setOrderFilter(filter)}>{t(locale, filter)}</button>)}
+          </div>
+          <label className="saved-order-sort"><span>{t(locale, 'orderSort')}</span><select className="input-select" value={orderSort} onChange={(event) => setOrderSort(event.target.value as 'newest' | 'oldest')}><option value="newest">{t(locale, 'orderNewestFirst')}</option><option value="oldest">{t(locale, 'orderOldestFirst')}</option></select></label>
+        </div>}
+        {savedOrders.length ? visibleOrders.length ? <div className="saved-orders-list">{visibleOrders.map((saved) => {
+          const expanded = expandedOrderCode === saved.orderCode
+          return <div className="saved-order-entry" key={saved.orderCode}>
+            <SavedOrderCard saved={saved} locale={locale} active={activeOrderCode === saved.orderCode} expanded={expanded} onSelect={() => {
+              if (expanded) setExpandedOrderCode('')
+              else { setExpandedOrderCode(saved.orderCode); selectOrder(saved) }
+            }} onRemove={onRemove} onStatusChange={onStatusChange} />
+            {expanded && <div id={`order-details-${saved.orderCode}`} className="saved-order-details"><OrderChat key={saved.orderCode} orderCode={saved.orderCode} token={saved.customerToken} locale={locale} theme={theme} supportUrl={supportUrl} onStatusChange={onStatusChange} /></div>}
+          </div>
+        })}</div> : <EmptyState>{t(locale, 'noOrders')}</EmptyState> : <EmptyState>{t(locale, 'noSavedOrders')}</EmptyState>}
       </section>}
       {trackSegment === 'orders' && <details className="lookup-disclosure" open={showLookup} onToggle={(event) => setShowLookup((event.currentTarget as HTMLDetailsElement).open)}><summary>{t(locale, 'findAnotherOrder')}</summary>
         <form className="lookup-card" onSubmit={submitLookup} noValidate>
@@ -277,22 +300,21 @@ function TrackPage({ locale, inquiries, setInquiries, lookupCode, setLookupCode,
           <Button type="submit" busy={busy} busyLabel={t(locale, 'lookupLoading')}>{t(locale, 'lookup')}<span aria-hidden="true">→</span></Button>
         </form>
       </details>}
-      {trackSegment === 'orders' && activeOrderCode && accessToken && <OrderChat key={activeOrderCode} orderCode={activeOrderCode} token={accessToken} locale={locale} supportUrl={supportUrl} onStatusChange={onStatusChange} />}
     </section>
   )
 }
 
-function SavedOrderCard({ saved, locale, active, onSelect, onRemove, onStatusChange }: { saved: TrackedOrder; locale: Locale; active: boolean; onSelect: () => void; onRemove: (code: string) => void; onStatusChange: (code: string, status: OrderStatus) => void }) {
+function SavedOrderCard({ saved, locale, active, expanded, onSelect, onRemove, onStatusChange }: { saved: TrackedOrder; locale: Locale; active: boolean; expanded: boolean; onSelect: () => void; onRemove: (code: string) => void; onStatusChange: (code: string, status: OrderStatus) => void }) {
   const detail = useSWR(`saved-order:${saved.orderCode}`, () => api.customerOrder(saved.orderCode, saved.customerToken), { refreshInterval: 0, isPaused: shouldPauseChatPolling, revalidateOnFocus: true, shouldRetryOnError: false })
   useEffect(() => { if (detail.data?.order.status) onStatusChange(saved.orderCode, detail.data.order.status) }, [detail.data?.order.status, onStatusChange, saved.orderCode])
   const status = saved.status ?? detail.data?.order.status ?? 'NEW'
   const terminal = status === 'COMPLETED' || status === 'CANCELLED'
   const createdAt = new Date(saved.createdAt)
   const shortDate = Number.isNaN(createdAt.getTime()) ? '' : createdAt.toLocaleDateString(locale === 'ha' ? 'ha-NG' : 'en-NG', { month: 'short', day: 'numeric' })
-  return <article className={`saved-order-card${active ? ' selected' : ''}`}><button type="button" className="saved-order-open" onClick={onSelect}><span className="saved-order-main"><span className={`type-chip type-${saved.type.toLowerCase()}`}>{saved.type}</span><strong className="saved-order-quantity">{formatQuantity(saved.quantity)} {saved.symbol}</strong><StatusPill status={status} locale={locale} /></span><span className="saved-order-meta"><span className="mono">{saved.orderCode}</span>{shortDate && <time className="order-date" dateTime={saved.createdAt}>{shortDate}</time>}</span></button>{terminal && <button className="remove-order-button" type="button" onClick={() => onRemove(saved.orderCode)}>{t(locale, 'removeThisDevice')}</button>}</article>
+  return <article className={`saved-order-card${active ? ' selected' : ''}${expanded ? ' expanded' : ''}`}><button type="button" className="saved-order-open" aria-expanded={expanded} aria-controls={expanded ? `order-details-${saved.orderCode}` : undefined} onClick={onSelect}><span className="saved-order-main"><span className={`type-chip type-${saved.type.toLowerCase()}`}>{saved.type}</span><strong className="saved-order-quantity">{formatQuantity(saved.quantity)} {saved.symbol}</strong><StatusPill status={status} locale={locale} /></span><span className="saved-order-meta"><span className="mono">{saved.orderCode}</span>{shortDate && <time className="order-date" dateTime={saved.createdAt}>{shortDate}</time>}<span className="saved-order-chevron" aria-hidden="true">{expanded ? '−' : '+'}</span></span></button>{terminal && <button className="remove-order-button" type="button" onClick={() => onRemove(saved.orderCode)}>{t(locale, 'removeThisDevice')}</button>}</article>
 }
 
-function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { orderCode: string; token: string; locale: Locale; supportUrl: string | null; onStatusChange: (code: string, status: OrderStatus) => void }) {
+function OrderChat({ orderCode, token, locale, theme, supportUrl, onStatusChange }: { orderCode: string; token: string; locale: Locale; theme: 'light' | 'dark'; supportUrl: string | null; onStatusChange: (code: string, status: OrderStatus) => void }) {
   const [message, setMessage] = useState('')
   const [reference, setReference] = useState('')
   const [payoutBank, setPayoutBank] = useState({ bankName: '', accountNumber: '', accountName: '' })
@@ -398,7 +420,7 @@ function OrderChat({ orderCode, token, locale, supportUrl, onStatusChange }: { o
       <section className="chat-card">
         <div className="chat-heading"><h2><span className="chat-heading-icon" aria-hidden="true">◌</span>{t(locale, 'messages')}</h2><span className="live-chip"><i /> {t(locale, 'live')}</span></div>
         {messages.error && <InlineNotice tone="warning" onRetry={() => void messages.mutate()} retryLabel={t(locale, 'retry')}>{t(locale, isColdStart(messages.error) ? 'coldStart' : 'genericError')}</InlineNotice>}
-        <div className="chat-log" ref={chatLogRef} aria-live="polite">{chatEvents.map((event) => event.kind === 'offer' ? <OfferEventCard key={event.id} offer={event.offer} quantity={data.quantity} symbol={data.symbol} locale={locale} /> : <MessageBubble key={event.id} message={event.message} locale={locale} />)}{!messages.isLoading && !chatEvents.length && <p className="chat-empty"><span className="chat-empty-icon" aria-hidden="true">◌</span>{t(locale, 'noMessages')}</p>}</div>
+        <div className="chat-log" ref={chatLogRef} aria-live="polite">{chatEvents.map((event) => event.kind === 'offer' ? <OfferEventCard key={event.id} offer={event.offer} quantity={data.quantity} symbol={data.symbol} locale={locale} /> : <MessageBubble key={event.id} message={event.message} locale={locale} theme={theme} />)}{!messages.isLoading && !chatEvents.length && <p className="chat-empty"><span className="chat-empty-icon" aria-hidden="true">◌</span>{t(locale, 'noMessages')}</p>}</div>
         {!isClosed && <div className="chat-composer"><textarea ref={messageInputRef} className="form-control chat-input" rows={1} placeholder={t(locale, 'messagePlaceholder')} value={message} onChange={(event) => { setMessage(event.target.value); event.currentTarget.style.height = 'auto'; event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 112)}px` }} maxLength={4000} /><Button className="send-button" aria-label={t(locale, 'send')} disabled={!message.trim() || busyAction !== ''} busy={busyAction === 'TEXT'} busyLabel={t(locale, 'sendingMessage')} onClick={() => void sendMessage('TEXT')}>↑</Button></div>}
       </section>
       {canCancel && <details className="cancel-details"><summary>{t(locale, 'cancelOrder')}</summary><div className="cancel-row"><span>{t(locale, 'cancelConfirm')}</span><Button variant="danger" className="small-button" busy={busyAction === 'cancel'} busyLabel={t(locale, 'cancelling')} onClick={() => void runAction('cancel', () => api.customerCancel(orderCode, token))}>{t(locale, 'cancel')}</Button></div></details>}
@@ -412,8 +434,8 @@ function OfferEventCard({ offer, quantity, symbol, locale }: { offer: CustomerOr
   return <article className="offer-event-card"><span className="message-kind-badge">{t(locale, 'offer')} · {offer.offeredBy === 'CUSTOMER' ? t(locale, 'you') : t(locale, 'supportTeam')}</span><strong className="mono">{formatRateNaira(offer.unitRateNgn)} × {formatQuantity(quantity)} {symbol} = {formatNaira(offer.totalNgn)}</strong><span className="offer-event-status">{status}</span>{offer.note && <p>{offer.note}</p>}<time dateTime={offer.createdAt}>{time}</time></article>
 }
 
-function MessageBubble({ message, locale }: { message: OrderMessage; locale: Locale }) {
-  if ((message.message_type === 'OFFICIAL_RECEIPT' || message.messageType === 'OFFICIAL_RECEIPT') && message.receipt_snapshot_json) return <OfficialReceiptCard receipt={message.receipt_snapshot_json} locale={locale} />
+function MessageBubble({ message, locale, theme }: { message: OrderMessage; locale: Locale; theme: 'light' | 'dark' }) {
+  if ((message.message_type === 'OFFICIAL_RECEIPT' || message.messageType === 'OFFICIAL_RECEIPT') && message.receipt_snapshot_json) return <OfficialReceiptCard receipt={message.receipt_snapshot_json} locale={locale} theme={theme} />
   const sender = message.sender === 'ADMIN' ? t(locale, 'supportTeam') : t(locale, message.sender === 'CUSTOMER' ? 'you' : 'system')
   const side = message.sender === 'SYSTEM' ? 'system' : message.sender === 'CUSTOMER' ? 'outgoing' : 'incoming'
   let payout: { kind?: string; bankName?: string; accountNumber?: string; accountName?: string } | null = null

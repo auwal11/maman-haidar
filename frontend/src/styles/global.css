@@ -268,16 +268,25 @@ button:disabled { cursor: not-allowed; }
 .status-incoming_verified { border-color: var(--success); background: var(--success); color: var(--success-fg); }
 .saved-orders-section { display: grid; gap: 8px; margin-bottom: 12px; }
 .saved-orders-section > .section-title-row { margin: 0; }
+.saved-orders-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.saved-order-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-muted); }
+.saved-order-filters button { min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font: 700 10px/1.2 var(--font-head); cursor: pointer; }
+.saved-order-filters button.selected { background: var(--bg-surface); color: var(--text); box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
+.saved-order-sort { min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 10px; }
+.saved-order-sort .input-select { width: auto; max-width: 150px; min-height: 36px; padding: 0 8px; font-size: 10px; }
 .saved-orders-list { display: grid; gap: 6px; }
-.saved-order-card { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-surface); }
+.saved-order-entry { min-width: 0; display: grid; gap: 6px; }
+.saved-order-card { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg-surface); }
 .saved-order-card.selected { border-color: var(--primary); background: var(--primary-soft); }
 .saved-order-open { min-width: 0; flex: 1; display: grid; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .saved-order-main { min-width: 0; display: flex; align-items: center; gap: 7px; }
 .saved-order-main strong { min-width: 0; margin-right: auto; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .saved-order-meta { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-muted); font-size: 10px; }
-.saved-order-meta .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-order-meta .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-order-chevron { flex: 0 0 auto; color: var(--primary); font-size: 14px; line-height: 1; }
 .order-date { flex: 0 0 auto; font-size: 9px; }
 .saved-order-card .type-chip { font-size: 8px; }
+.saved-order-details { min-width: 0; }
 .remove-order-button { flex: 0 0 auto; padding: 5px 7px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-surface); color: var(--text-muted); font: 600 9px/1.3 var(--font-head); }
 .lookup-disclosure { margin: 0 0 12px; }
 .lookup-disclosure summary { padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; color: var(--primary); font: 700 11px/1.3 var(--font-head); cursor: pointer; }
@@ -601,11 +610,6 @@ button:disabled { cursor: not-allowed; }
 .receipt-modal.receipt-paper { --receipt-surface: #FFFFFF; --receipt-text: #0F172A; --receipt-muted: #5B6472; --receipt-accent: #9A5300; background: #F8F9FB; color: #0F172A; border-color: #E5E7EB; }
 .receipt-modal.receipt-obsidian h2, .receipt-modal.receipt-obsidian .receipt-details dd { color: #F8FAFC; }
 .receipt-modal.receipt-paper h2, .receipt-modal.receipt-paper .receipt-details dd { color: #0F172A; }
-.receipt-modal.receipt-obsidian .receipt-style-switch { background: #151C26; }
-.receipt-modal.receipt-obsidian .receipt-style-switch button { color: #A6B0BF; }
-.receipt-modal.receipt-obsidian .receipt-style-switch button.selected { background: #0E131B; color: #F8FAFC; }
-.receipt-modal.receipt-paper .receipt-style-switch { background: #FFFFFF; }
-.receipt-modal.receipt-paper .receipt-style-switch button { color: #5B6472; }
 .receipt-modal .receipt-details .receipt-actual dd { color: #10B981; }
 .receipt-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .receipt-close { width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-muted); color: var(--text); font-size: 23px; cursor: pointer; }
@@ -620,9 +624,6 @@ button:disabled { cursor: not-allowed; }
 .receipt-details .receipt-actual { align-items: center; margin: 8px -12px; padding: 13px 12px; border: 1px solid color-mix(in srgb, var(--success) 35%, transparent); border-radius: 12px; background: var(--success-soft); }
 .receipt-details .receipt-actual dt { color: var(--text); font-weight: 700; }
 .receipt-details .receipt-actual dd { color: var(--success); font-size: 16px; font-weight: 800; }
-.receipt-style-switch { display: flex; gap: 6px; margin-top: 10px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-muted); }
-.receipt-style-switch button { flex: 1; min-height: 36px; padding: 4px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); font: 700 11px/1.3 var(--font-head); cursor: pointer; }
-.receipt-style-switch button.selected { background: var(--bg-surface); color: var(--text); box-shadow: 0 1px 4px rgba(15, 23, 42, .12); }
 .receipt-mask-toggle { display: block; margin: 6px auto; border: 0; background: transparent; color: var(--receipt-accent); font: 700 12px/1.5 var(--font-head); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .receipt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .receipt-payout-summary { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-muted); }
