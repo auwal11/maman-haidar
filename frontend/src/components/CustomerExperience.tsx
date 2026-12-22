@@ -90,16 +90,36 @@ function Home({ locale, assets, loading, error, retry, supportUrl, openBuy, open
   locale: Locale; assets: PublicAsset[]; loading: boolean; error?: Error; retry: () => void; supportUrl: string | null; openBuy: () => void; openSell: (symbol?: string) => void; openTrack: () => void
 }) {
   const marketAssets = assets.filter((asset) => asset.homepageMarket)
+  const [tradeSide, setTradeSide] = useState<'SELL' | 'BUY'>('SELL')
+  const [tradeSymbol, setTradeSymbol] = useState('')
+  const [tradeQuantity, setTradeQuantity] = useState('10')
+  const chosenAsset = assets.find((asset) => asset.symbol === tradeSymbol) ?? assets.find((asset) => asset.symbol === 'USDT') ?? assets[0]
+  const rate = tradeSide === 'SELL' ? chosenAsset?.sellRateNgn : null
+  const estimate = tradeQuantity && rate ? Number(tradeQuantity) * Number(rate) : null
+  const amount = estimate !== null && Number.isFinite(estimate) ? `₦${estimate.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '—'
   return (
     <div className="home-view">
       <section className="hero-block">
-        <p className="eyebrow"><span className="live-dot" />{t(locale, 'tagline')}</p>
+        <p className="eyebrow"><span className="live-dot" />{t(locale, 'liveDesk')}</p>
         <h1>{t(locale, 'exchange')}</h1>
         <p className="hero-copy">{t(locale, 'heroBody')}</p>
-        <div className="hero-actions">
-          <Button onClick={openBuy}>{t(locale, 'startBuy')}<span aria-hidden="true">→</span></Button>
-          <Button variant="outline" onClick={() => openSell()}>{t(locale, 'startSell')}<span aria-hidden="true">→</span></Button>
-        </div>
+        <section className="quick-trade-card" aria-label={locale === 'en' ? 'Quick trade' : 'Saurin mu’amala'}>
+          <div className="segment-control trade-segment" role="group" aria-label={locale === 'en' ? 'Trade type' : 'Nau’in mu’amala'}>
+            <button type="button" className={tradeSide === 'SELL' ? 'active' : ''} aria-pressed={tradeSide === 'SELL'} onClick={() => setTradeSide('SELL')}>{t(locale, 'sellCrypto')}</button>
+            <button type="button" className={tradeSide === 'BUY' ? 'active' : ''} aria-pressed={tradeSide === 'BUY'} onClick={() => setTradeSide('BUY')}>{t(locale, 'buyCrypto')}</button>
+          </div>
+          <div className="quick-field">
+            <div className="quick-label-row"><span className="field-label">{t(locale, 'token')}</span><span className="quick-token-list" role="group" aria-label={t(locale, 'chooseToken')}>
+              {assets.map((asset) => <button type="button" key={asset.symbol} className={`quick-token${chosenAsset?.symbol === asset.symbol ? ' selected' : ''}`} aria-pressed={chosenAsset?.symbol === asset.symbol} onClick={() => setTradeSymbol(asset.symbol)}>{asset.symbol}</button>)}
+            </span></div>
+          </div>
+          <label className="quick-field">
+            <span className="quick-label-row"><span className="field-label">{t(locale, 'quantity')}</span>{rate && <span className="quick-rate mono">{formatRateNaira(rate)} / {chosenAsset?.symbol}</span>}</span>
+            <span className="quick-quantity-wrap"><input className="quick-quantity mono" type="text" inputMode="decimal" value={tradeQuantity} onChange={(event) => setTradeQuantity(event.target.value)} aria-label={t(locale, 'quantity')} /><span>{chosenAsset?.symbol ?? '—'}</span></span>
+          </label>
+          <div className="quick-estimate"><div className="quick-estimate-row"><span>{t(locale, 'estimate')}</span><strong className="mono">{amount}</strong></div><small>{tradeQuantity && rate && chosenAsset ? `${tradeQuantity} ${chosenAsset.symbol} × ${formatRateNaira(rate)} = ${amount}` : '—'}</small></div>
+          <Button onClick={() => tradeSide === 'SELL' ? openSell(chosenAsset?.symbol) : openBuy()}>{t(locale, tradeSide === 'SELL' ? 'startSellOrder' : 'startBuyOrder')}<span aria-hidden="true">→</span></Button>
+        </section>
         <Button variant="subtle" className="track-cta" onClick={openTrack}>{t(locale, 'trackOrder')}<span aria-hidden="true">→</span></Button>
       </section>
 
