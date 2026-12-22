@@ -11,8 +11,8 @@ import { customerToken, requireCustomer } from '../middleware/auth.js'
 import { notifyNewOrder } from '../services/notifications.js'
 
 export const customerRouter = Router()
-const lookupLimit = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'LOOKUP_FAILED' } })
-const orderLimit = rateLimit({ windowMs: 15 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false })
+export const lookupLimit = rateLimit({ windowMs: 15 * 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'LOOKUP_FAILED' } })
+export const orderLimit = rateLimit({ windowMs: 15 * 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false })
 const fail = (res: any, error: unknown) => {
   if (error instanceof OfferConflictError || error instanceof CancellationConflictError) { res.status(409).json({ error: error.message }); return }
   if (error instanceof RangeError || error instanceof TypeError) { res.status(400).json({ error: error.message }); return }

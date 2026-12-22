@@ -3,8 +3,8 @@ import type { NextFunction, Request, Response } from 'express'
 import { pool } from '../db/pool.js'
 import { env } from '../config/env.js'
 
-type JwtClaims = { sub: string; jti?: string; orderCode?: string; exp: number; scope: string }
-declare global { namespace Express { interface Request { admin?: { id: string; email: string }; customerOrderCode?: string } } }
+type JwtClaims = { sub: string; jti?: string; orderCode?: string; inquiryCode?: string; exp: number; scope: string }
+declare global { namespace Express { interface Request { admin?: { id: string; email: string }; customerOrderCode?: string; customerInquiryCode?: string } } }
 const secret = () => env.ADMIN_JWT_SECRET ?? 'development-only-secret-please-change'
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
 export function signToken(claims: Omit<JwtClaims, 'exp'>, ttlSeconds: number) {

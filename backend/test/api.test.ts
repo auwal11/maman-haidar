@@ -14,6 +14,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
   const symbol = `TST${suffix}`
   const email = `api-${suffix.toLowerCase()}@example.test`
   let orderCodes: string[] = []
+  const noticeIds: string[] = []
+  const inquiryCodes: string[] = []
   let assetId = '', askAssetId = '', walletId = '', bankId = '', adminId = ''
   const askSymbol = `ASK${suffix}`
   let previousSupportSetting: string | null = null
@@ -25,12 +27,16 @@ test('admin and customer API security and transactional order flow', { timeout: 
   const base = `http://127.0.0.1:${address.port}`
   let cookie = ''
   let csrf = ''
-  const call = async (path: string, options: { method?: string; body?: unknown; token?: string; admin?: boolean; csrf?: boolean | string; origin?: string } = {}) => {
+  let rateLimitTestIp = 1
+  const call = async (path: string, options: { method?: string; body?: unknown; token?: string; inquiryToken?: string; admin?: boolean; csrf?: boolean | string; origin?: string; rateLimitIp?: string } = {}) => {
     const headers: Record<string, string> = { origin: options.origin ?? 'http://localhost:5173' }
     if (options.body !== undefined) headers['content-type'] = 'application/json'
     if (options.admin && cookie) headers.cookie = cookie
     if (options.csrf) headers['x-csrf-token'] = options.csrf === true ? csrf : options.csrf
     if (options.token) headers['x-order-access-token'] = options.token
+    if (options.inquiryToken) headers['x-inquiry-access-token'] = options.inquiryToken
+    if (options.rateLimitIp) headers['x-forwarded-for'] = options.rateLimitIp
+    else if (/^\/api\/(?:notices|customer\/inquiries|public\/notices)/.test(path)) headers['x-forwarded-for'] = `203.0.113.${rateLimitTestIp++}`
     return fetch(`${base}${path}`, { method: options.method ?? 'GET', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) })
   }
   const adminPost = (path: string, body: unknown, sendCsrf = true) => call(path, { method: 'POST', body, admin: true, csrf: sendCsrf })
@@ -204,6 +210,97 @@ test('admin and customer API security and transactional order flow', { timeout: 
     assert.equal(totals.completed_count - baselineTotals.completed_count, 2)
     assert.equal(Number(totals.total_completed_volume_ngn) - Number(baselineTotals.total_completed_volume_ngn), 137)
     assert.doesNotMatch(JSON.stringify(totals), /realized_profit_ngn|realizedProfitNgn/i)
+
+    const noticePayload = (isActive = true, expiresAt: string | null = null) => ({ type:'WANTED',titleEn:`Test notice ${suffix}`,titleHa:`San gwaji ${suffix}`,summaryEn:'A test notice for the private inquiry flow.',summaryHa:'Sanarwa ta gwaji.',requirements:['Verified profile'],offerLabel:'₦11,000 / week',customWhatsappNumber:'+2348011111111',isActive,expiresAt,sortOrder:0 })
+    assert.equal((await call('/api/admin/notices')).status, 401)
+    assert.equal((await call('/api/admin/notices', { method:'POST',body:noticePayload() })).status, 401)
+    assert.equal((await adminPost('/api/admin/notices', noticePayload(), false)).status, 403)
+    const activeNoticeResponse = await adminPost('/api/admin/notices', noticePayload())
+    assert.equal(activeNoticeResponse.status, 201)
+    const activeNotice = (await activeNoticeResponse.json() as any).notice
+    noticeIds.push(activeNotice.id)
+    const inactiveNoticeResponse = await adminPost('/api/admin/notices', noticePayload(false))
+    assert.equal(inactiveNoticeResponse.status, 201)
+    const inactiveNoticeId = (await inactiveNoticeResponse.json() as any).notice.id
+    noticeIds.push(inactiveNoticeId)
+    const expiredNoticeResponse = await adminPost('/api/admin/notices', noticePayload(true, '2020-01-01T00:00:00.000Z'))
+    assert.equal(expiredNoticeResponse.status, 201)
+    const expiredNoticeId = (await expiredNoticeResponse.json() as any).notice.id
+    noticeIds.push(expiredNoticeId)
+    const publicNoticesResponse = await call('/api/public/notices')
+    assert.equal(publicNoticesResponse.status, 200)
+    const publicNotices = await publicNoticesResponse.json() as any
+    assert.ok(publicNotices.notices.some((notice: any) => notice.id === activeNotice.id))
+    assert.ok(!publicNotices.notices.some((notice: any) => [inactiveNoticeId,expiredNoticeId].includes(notice.id)))
+    assert.ok(publicNotices.notices.find((notice: any) => notice.id === activeNotice.id).custom_whatsapp_number)
+    assert.doesNotMatch(JSON.stringify(publicNotices), /customer_whatsapp|inquiry_code|messages/i)
+
+    const createInquiry = async (customerWhatsapp = '080 1234 5678') => {
+      const result = await call(`/api/notices/${activeNotice.id}/inquiries`, { method:'POST',body:{customerName:'Test Customer',customerWhatsapp,message:'I would like to know more.'} })
+      assert.equal(result.status, 201)
+      const data = await result.json() as any
+      inquiryCodes.push(data.inquiry.inquiry_code)
+      assert.equal(data.inquiry.notice_title_en_snapshot, activeNotice.title_en)
+      assert.equal(data.inquiry.notice_title_ha_snapshot, activeNotice.title_ha)
+      assert.equal(data.inquiry.notice_type_snapshot, activeNotice.type)
+      assert.equal(data.inquiry.offer_label_snapshot, activeNotice.offer_label)
+      assert.doesNotMatch(JSON.stringify(data.inquiry), /whatsapp/i)
+      const claims = JSON.parse(Buffer.from(data.customerToken.split('.')[1], 'base64url').toString()) as any
+      assert.equal(claims.scope, 'inquiry')
+      assert.equal(claims.inquiryCode, data.inquiry.inquiry_code)
+      assert.ok(claims.exp - Math.floor(Date.now()/1000) >= 7*24*60*60-1)
+      return { inquiry:data.inquiry, token:data.customerToken }
+    }
+    const inquiryA = await createInquiry()
+    const inquiryB = await createInquiry()
+    const lookupWrong = await call('/api/customer/inquiries/lookup', { method:'POST',body:{inquiryCode:inquiryA.inquiry.inquiry_code,customerWhatsapp:'+2348099999999'},rateLimitIp:'203.0.113.42' })
+    assert.equal(lookupWrong.status, 404)
+    const lookupRight = await call('/api/customer/inquiries/lookup', { method:'POST',body:{inquiryCode:inquiryA.inquiry.inquiry_code,customerWhatsapp:'08012345678'},rateLimitIp:'203.0.113.42' })
+    assert.equal(lookupRight.status, 200)
+    assert.ok((await lookupRight.json() as any).customerToken)
+    const inquiryPath = `/api/customer/inquiries/${inquiryA.inquiry.inquiry_code}`
+    assert.equal((await call(inquiryPath, { inquiryToken:inquiryB.token })).status, 403)
+    assert.equal((await call(inquiryPath, { inquiryToken:sell.accessToken })).status, 403)
+    assert.equal((await call(`/api/customer/orders/${sell.order.orderCode}`, { token:inquiryA.token })).status, 401)
+    const inquiryDetails = await call(inquiryPath, { inquiryToken:inquiryA.token })
+    assert.equal(inquiryDetails.status, 200)
+    const inquiryThread = await inquiryDetails.json() as any
+    assert.equal(inquiryThread.messages[0].body, 'I would like to know more.')
+    assert.doesNotMatch(JSON.stringify(inquiryThread), /customer_whatsapp|whatsapp_override_snapshot/i)
+    const inquiryMessage = await call(`${inquiryPath}/messages`, { method:'POST',body:{body:'One more question.'},inquiryToken:inquiryA.token })
+    assert.equal(inquiryMessage.status, 201)
+    const inquiryCursor = (await inquiryMessage.json() as any).message.id
+    assert.equal((await call(`${inquiryPath}/messages?afterId=${inquiryCursor}`, { inquiryToken:inquiryA.token }).then((result) => result.status)), 200)
+    const adminInquiryReply = await adminPost(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/messages`, { body:'We can help.' })
+    assert.equal(adminInquiryReply.status, 201)
+    const inquiryAdminDetails = await call(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}`, { admin:true })
+    assert.equal(inquiryAdminDetails.status, 200)
+    const termsNoCsrf = await call(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/record-terms`, { method:'POST',body:{agreed_terms_note:'Weekly package',agreed_amount_ngn:'38'},admin:true,csrf:false })
+    assert.equal(termsNoCsrf.status, 403)
+    const invalidTerms = await adminPost(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/record-terms`, { agreed_terms_note:'Weekly package',agreed_amount_ngn:'38.000' })
+    assert.equal(invalidTerms.status, 400)
+    const validTerms = await adminPost(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/record-terms`, { agreed_terms_note:'Weekly package',agreed_amount_ngn:'38.00' })
+    const validTermsBody = await validTerms.json() as any
+    assert.equal(validTerms.status, 200, JSON.stringify(validTermsBody))
+    assert.equal(validTermsBody.status, 'TERMS_AGREED')
+    assert.equal((await adminPost(`/api/admin/inquiries/${inquiryA.inquiry.inquiry_code}/status`, { status:'COMPLETED' })).status, 200)
+    assert.equal((await call(`${inquiryPath}/messages`, { method:'POST',body:{body:'Too late.'},inquiryToken:inquiryA.token })).status, 409)
+    assert.equal((await adminPost(`/api/admin/inquiries/${inquiryB.inquiry.inquiry_code}/status`, { status:'CLOSED' })).status, 200)
+    assert.equal((await call(`/api/customer/inquiries/${inquiryB.inquiry.inquiry_code}/messages`, { method:'POST',body:{body:'Too late.'},inquiryToken:inquiryB.token })).status, 409)
+    const adminInquiryList = await call('/api/admin/inquiries?status=COMPLETED', { admin:true })
+    assert.equal(adminInquiryList.status, 200)
+    assert.ok((await adminInquiryList.json() as any).inquiries.some((item:any) => item.inquiry_code === inquiryA.inquiry.inquiry_code))
+
+    const editableNotice = await adminPost('/api/admin/notices', { ...noticePayload(),titleEn:`Editable ${suffix}` })
+    assert.equal(editableNotice.status, 201)
+    const editableNoticeId = (await editableNotice.json() as any).notice.id
+    noticeIds.push(editableNoticeId)
+    assert.equal((await call(`/api/admin/notices/${editableNoticeId}`, { method:'PATCH',body:{titleEn:`Updated ${suffix}`},admin:true,csrf:true })).status, 200)
+    assert.equal((await call(`/api/admin/notices/${editableNoticeId}`, { method:'DELETE',admin:true,csrf:true })).status, 204)
+    noticeIds.splice(noticeIds.indexOf(editableNoticeId),1)
+    const reportAfterNotices = await call('/api/admin/reports?range=all', { admin:true })
+    assert.deepEqual(await reportAfterNotices.json(), totals)
+
     const overview = await call('/api/admin/overview', { admin: true })
     assert.doesNotMatch(JSON.stringify(await overview.json()), /realized_profit_ngn|realizedProfitNgn/i)
     const logout = await call('/api/admin/auth/logout', { method: 'POST', admin: true, csrf: false })
@@ -216,6 +313,8 @@ test('admin and customer API security and transactional order flow', { timeout: 
       await cleanup.query('BEGIN')
       await cleanup.query('DELETE FROM order_financials WHERE order_id IN (SELECT id FROM orders WHERE order_code=ANY($1::text[]))', [orderCodes])
       await cleanup.query('DELETE FROM orders WHERE order_code=ANY($1::text[])', [orderCodes])
+      if (inquiryCodes.length) await cleanup.query('DELETE FROM notice_inquiries WHERE inquiry_code=ANY($1::text[])', [inquiryCodes])
+      if (noticeIds.length) await cleanup.query('DELETE FROM public_notices WHERE id=ANY($1::uuid[])', [noticeIds])
       if (hadSupportSetting) await cleanup.query("UPDATE app_settings SET setting_value=$1 WHERE setting_key='whatsapp_support_number'", [previousSupportSetting])
       else await cleanup.query("DELETE FROM app_settings WHERE setting_key='whatsapp_support_number'")
       if (assetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [assetId])

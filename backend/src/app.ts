@@ -8,6 +8,7 @@ import { publicRouter } from './routes/public.js'
 import { adminAuthRouter } from './routes/admin-auth.js'
 import { adminRouter } from './routes/admin.js'
 import { customerRouter } from './routes/customer.js'
+import { adminNoticesRouter, noticesRouter } from './routes/notices.js'
 import { requireAdmin } from './middleware/auth.js'
 
 const app = express()
@@ -24,7 +25,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Order-Access-Token'],
+  allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Order-Access-Token', 'X-Inquiry-Access-Token'],
   maxAge: 600,
 }))
 app.use(express.json({ limit: '32kb' }))
@@ -40,6 +41,8 @@ app.get('/health', (_request, response) => {
 app.use('/api/public', publicRouter)
 app.use('/api/admin/auth', adminAuthRouter)
 app.use('/api/admin', requireAdmin, adminRouter)
+app.use('/api/admin', requireAdmin, adminNoticesRouter)
+app.use('/api', noticesRouter)
 app.use('/api', customerRouter)
 
 app.use((_request, response) => {

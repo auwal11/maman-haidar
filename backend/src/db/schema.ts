@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm'
 import {
   boolean,
+  check,
   index,
+  integer,
   jsonb,
   numeric,
   pgTable,
@@ -152,3 +154,66 @@ export const adminPushSubscriptions = pgTable('admin_push_subscriptions', {
   auth: text('auth').notNull(),
   createdAt: createdAt(),
 })
+
+export const publicNotices = pgTable('public_notices', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  type: text('type').notNull(),
+  titleEn: text('title_en').notNull(),
+  titleHa: text('title_ha').notNull(),
+  summaryEn: text('summary_en').notNull(),
+  summaryHa: text('summary_ha').notNull(),
+  requirementsJson: jsonb('requirements_json').$type<string[]>().notNull().default([]),
+  offerLabel: text('offer_label'),
+  customWhatsappNumber: text('custom_whatsapp_number'),
+  isActive: boolean('is_active').notNull().default(true),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [
+  index('public_notices_active_expiry_sort_idx').on(table.isActive, table.expiresAt, table.sortOrder),
+  check('public_notices_type_check', sql`${table.type} IN ('WANTED', 'PROMO', 'ANNOUNCEMENT')`),
+  check('public_notices_requirements_check', sql`jsonb_typeof(${table.requirementsJson}) = 'array' AND jsonb_array_length(${table.requirementsJson}) <= 5`),
+  check('public_notices_requirements_text_check', sql`NOT jsonb_path_exists(${table.requirementsJson}, '$[*] ? (@.type() != "string")')`),
+  check('public_notices_whatsapp_e164_check', sql`${table.customWhatsappNumber} IS NULL OR ${table.customWhatsappNumber} ~ E'^\\\\+[1-9][0-9]{7,14}$'`),
+])
+
+export const noticeInquiries = pgTable('notice_inquiries', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  inquiryCode: text('inquiry_code').notNull().unique(),
+  noticeId: uuid('notice_id').references(() => publicNotices.id, { onDelete: 'set null' }),
+  noticeTitleEnSnapshot: text('notice_title_en_snapshot').notNull(),
+  noticeTitleHaSnapshot: text('notice_title_ha_snapshot').notNull(),
+  noticeTypeSnapshot: text('notice_type_snapshot').notNull(),
+  offerLabelSnapshot: text('offer_label_snapshot'),
+  whatsappOverrideSnapshot: text('whatsapp_override_snapshot'),
+  customerName: text('customer_name'),
+  customerWhatsapp: text('customer_whatsapp').notNull(),
+  status: text('status').notNull().default('OPEN'),
+  agreedTermsNote: text('agreed_terms_note'),
+  agreedAmountNgn: numeric('agreed_amount_ngn', { precision: 18, scale: 2 }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (table) => [
+  index('notice_inquiries_status_created_idx').on(table.status, table.createdAt.desc()),
+  check('notice_inquiries_status_check', sql`${table.status} IN ('OPEN', 'TERMS_AGREED', 'COMPLETED', 'CLOSED')`),
+  check('notice_inquiries_code_check', sql`${table.inquiryCode} ~ '^MH-REQ-[0-9]{4}-[A-F0-9]{8}$'`),
+  check('notice_inquiries_type_check', sql`${table.noticeTypeSnapshot} IN ('WANTED', 'PROMO', 'ANNOUNCEMENT')`),
+  check('notice_inquiries_name_length_check', sql`${table.customerName} IS NULL OR char_length(${table.customerName}) <= 80`),
+  check('notice_inquiries_whatsapp_e164_check', sql`${table.customerWhatsapp} ~ E'^\\\\+[1-9][0-9]{7,14}$'`),
+  check('notice_inquiries_amount_nonnegative_check', sql`${table.agreedAmountNgn} IS NULL OR ${table.agreedAmountNgn} >= 0`),
+])
+
+export const noticeInquiryMessages = pgTable('notice_inquiry_messages', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  inquiryId: uuid('inquiry_id').notNull().references(() => noticeInquiries.id, { onDelete: 'cascade' }),
+  senderRole: text('sender_role').notNull(),
+  messageType: text('message_type').notNull(),
+  body: text('body').notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  index('notice_inquiry_messages_inquiry_created_idx').on(table.inquiryId, table.createdAt.asc()),
+  check('notice_inquiry_messages_sender_check', sql`${table.senderRole} IN ('CUSTOMER', 'ADMIN', 'SYSTEM')`),
+  check('notice_inquiry_messages_type_check', sql`${table.messageType} IN ('TEXT', 'AGREED_TERMS', 'STATUS_CHANGE')`),
+  check('notice_inquiry_messages_body_check', sql`char_length(${table.body}) BETWEEN 1 AND 4000 AND ${table.body} = btrim(${table.body})`),
+])

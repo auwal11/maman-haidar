@@ -80,6 +80,28 @@ export async function notifyNewOrder(input: { orderCode: string; type: string; t
   }
 }
 
+export async function notifyNewInquiry(input: { inquiryCode: string; noticeType: string }) {
+  const payload: PushPayload = {
+    title: 'New notice inquiry',
+    body: `${input.noticeType} inquiry · ${input.inquiryCode}`,
+    url: `/admin?inquiry=${encodeURIComponent(input.inquiryCode)}`,
+    type: 'NOTICE_INQUIRY',
+  }
+  const outcomes = await Promise.allSettled([sendToAdminSubscriptions(payload), sendTelegram(payload)])
+  if (outcomes.some((result) => result.status === 'rejected')) throw new Error('One or more optional inquiry notifications failed')
+}
+
+export async function notifyInquiryMessage(input: { inquiryCode: string }) {
+  const payload: PushPayload = {
+    title: 'New customer inquiry message',
+    body: 'A customer has replied to an active inquiry.',
+    url: `/admin?inquiry=${encodeURIComponent(input.inquiryCode)}`,
+    type: 'NOTICE_INQUIRY_MESSAGE',
+  }
+  const outcomes = await Promise.allSettled([sendToAdminSubscriptions(payload), sendTelegram(payload)])
+  if (outcomes.some((result) => result.status === 'rejected')) throw new Error('One or more optional inquiry notifications failed')
+}
+
 export async function sendAdminPushTest() {
   return sendToAdminSubscriptions({ title: 'Maman Haidar push test', body: 'Admin notifications are working.', url: '/admin' })
 }
