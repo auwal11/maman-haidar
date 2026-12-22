@@ -259,24 +259,26 @@ function AssetSheet({ asset, locale, onClose, onSaved }: { asset: AdminAsset | n
   const [busy, setBusy] = useState(false)
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError('')
-    if (!symbol.trim() || !name.trim()) { setError('required'); return }
+    const normalizedSymbol = symbol.trim().toUpperCase()
+    if (!normalizedSymbol || !name.trim()) { setError('required'); return }
+    if (!/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(normalizedSymbol)) { setError('symbolInvalid'); return }
     if (published && (!rate || Number(rate) <= 0)) { setError('rate'); return }
     setBusy(true)
     try {
-      const payload = { symbol: symbol.trim().toUpperCase(), name: name.trim(), isActive: active, sellRateNgn: rate.trim() || null, sellRatePublished: published, homepageMarket: homepage }
+      const payload = { symbol: normalizedSymbol, name: name.trim(), isActive: active, sellRateNgn: rate.trim() || null, sellRatePublished: published, homepageMarket: homepage }
       if (asset) await api.updateAsset(asset.id, payload)
       else await api.saveAsset(payload)
       await onSaved()
-    } catch (failure) { setError(isColdStart(failure) ? 'cold' : (failure as { code?: string }).code === 'INVALID_INPUT' ? 'required' : 'save') }
+    } catch (failure) { const code = (failure as { code?: string }).code; setError(isColdStart(failure) ? 'cold' : code === 'INVALID_SYMBOL' ? 'symbolInvalid' : code === 'SYMBOL_ALREADY_EXISTS' ? 'symbolDuplicate' : code === 'INVALID_INPUT' ? 'required' : 'save') }
     finally { setBusy(false) }
   }
   return <BottomSheet title={asset ? t(locale, 'edit') : t(locale, 'addToken')} subtitle="MAMAN HAIDAR" onClose={onClose} locale={locale}>
     <form className="sheet-form" onSubmit={save} noValidate>
-      <Field label={t(locale, 'symbol')}><input className="form-control mono" value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} maxLength={20} required disabled={Boolean(asset)} /></Field>
+      <Field label={t(locale, 'symbol')}><input className="form-control mono" value={symbol} onChange={(event) => setSymbol(event.target.value.toUpperCase())} maxLength={20} required pattern="[A-Z0-9][A-Z0-9._-]{0,19}" autoCapitalize="characters" /></Field>
       <Field label={t(locale, 'name')}><input className="form-control" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required /></Field>
       <Field label={`${t(locale, 'sellRate')} · ${t(locale, 'optional')}`}><input className="form-control mono" type="number" min="0.01" step="0.01" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} placeholder={t(locale, 'askBefore')} /></Field>
       <Toggle label={t(locale, 'publish')} checked={published} disabled={!rate} onChange={setPublished} /><Toggle label={t(locale, 'homepage')} checked={homepage} onChange={setHomepage} /><Toggle label={t(locale, 'active')} checked={active} onChange={setActive} />
-      {error && <InlineNotice tone={error === 'cold' ? 'warning' : 'error'}>{t(locale, error === 'rate' ? 'errorRate' : error === 'cold' ? 'coldStart' : error === 'required' ? 'errorRequired' : 'genericError')}</InlineNotice>}
+      {error && <InlineNotice tone={error === 'cold' ? 'warning' : 'error'}>{t(locale, error === 'rate' ? 'errorRate' : error === 'cold' ? 'coldStart' : error === 'required' ? 'errorRequired' : error === 'symbolInvalid' ? 'errorSymbolInvalid' : error === 'symbolDuplicate' ? 'errorSymbolDuplicate' : 'genericError')}</InlineNotice>}
       <Button type="submit" busy={busy} busyLabel={t(locale, 'saving')}>{t(locale, 'save')}<span aria-hidden="true">→</span></Button>
     </form>
   </BottomSheet>

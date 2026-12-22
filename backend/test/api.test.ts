@@ -101,6 +101,20 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const baselineTotals = await baselineResponse.json() as any
 
     const sell = await createOrder('SELL')
+    const updatedSymbol = `NEW${suffix}`
+    const symbolUpdate = await call(`/api/admin/assets/${assetId}`, { method: 'PATCH', body: { symbol: ` ${updatedSymbol.toLowerCase()} ` }, admin: true, csrf: true })
+    assert.equal(symbolUpdate.status, 200)
+    assert.equal((await symbolUpdate.json() as any).item.symbol, updatedSymbol)
+    const invalidSymbol = await call(`/api/admin/assets/${assetId}`, { method: 'PATCH', body: { symbol: 'INVALID SYMBOL!' }, admin: true, csrf: true })
+    assert.equal(invalidSymbol.status, 400)
+    assert.deepEqual(await invalidSymbol.json(), { error: 'INVALID_SYMBOL' })
+    const duplicateSymbol = await call(`/api/admin/assets/${assetId}`, { method: 'PATCH', body: { symbol: askSymbol }, admin: true, csrf: true })
+    assert.equal(duplicateSymbol.status, 409)
+    assert.deepEqual(await duplicateSymbol.json(), { error: 'SYMBOL_ALREADY_EXISTS' })
+    const unchangedSnapshot = await call(`/api/customer/orders/${sell.order.orderCode}`, { token: sell.accessToken })
+    assert.equal((await unchangedSnapshot.json() as any).order.symbol, symbol)
+    const restoreSymbol = await call(`/api/admin/assets/${assetId}`, { method: 'PATCH', body: { symbol }, admin: true, csrf: true })
+    assert.equal(restoreSymbol.status, 200)
     const orderPath = `/api/customer/orders/${sell.order.orderCode}`
     const tokenClaims = JSON.parse(Buffer.from(sell.accessToken.split('.')[1], 'base64url').toString()) as { exp: number }
     assert.ok(tokenClaims.exp - Math.floor(Date.now() / 1000) >= 7 * 24 * 60 * 60 - 1)
