@@ -16,7 +16,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
   let orderCodes: string[] = []
   const noticeIds: string[] = []
   const inquiryCodes: string[] = []
-  let assetId = '', askAssetId = '', walletId = '', bankId = '', adminId = ''
+  let assetId = '', askAssetId = '', walletId = '', createdWalletId = '', bankId = '', adminId = ''
   const askSymbol = `ASK${suffix}`
   let previousSupportSetting: string | null = null
   let hadSupportSetting = false
@@ -99,6 +99,49 @@ test('admin and customer API security and transactional order flow', { timeout: 
     const baselineResponse = await call('/api/admin/reports?range=all', { admin: true })
     assert.equal(baselineResponse.status, 200)
     const baselineTotals = await baselineResponse.json() as any
+
+    assert.equal((await call('/api/admin/wallets')).status, 401)
+    assert.equal((await call('/api/admin/wallets', { method: 'POST', body: { tokenSymbol: symbol, network: 'TRC20', address: 'T-wallet-address' } })).status, 401)
+    const invalidWallet = await adminPost('/api/admin/wallets', { tokenSymbol: symbol, network: 'TRC20', address: '   ' })
+    assert.equal(invalidWallet.status, 400)
+    const createdWallet = await adminPost('/api/admin/wallets', { tokenSymbol: ` ${symbol.toLowerCase()} `, network: ' TRC20 ', address: '  T-manual-wallet-address  ' })
+    assert.equal(createdWallet.status, 201)
+    const createdWalletItem = (await createdWallet.json() as any).item
+    createdWalletId = createdWalletItem.id
+    assert.equal(createdWalletItem.token_symbol, symbol)
+    assert.equal(createdWalletItem.network, 'TRC20')
+    assert.equal(createdWalletItem.label, '')
+    assert.equal(createdWalletItem.address, 'T-manual-wallet-address')
+    assert.equal(createdWalletItem.is_active, true)
+    const listedWallets = await call('/api/admin/wallets', { admin: true })
+    assert.equal(listedWallets.status, 200)
+    assert.ok((await listedWallets.json() as any).wallets.some((item: any) => item.id === createdWalletId && item.network === 'TRC20'))
+    const updatedWallet = await call(`/api/admin/wallets/${createdWalletId}`, { method: 'PATCH', body: { label: 'Treasury', network: 'TON', isActive: false }, admin: true, csrf: true })
+    assert.equal(updatedWallet.status, 200)
+    const updatedWalletItem = (await updatedWallet.json() as any).item
+    assert.equal(updatedWalletItem.label, 'Treasury')
+    assert.equal(updatedWalletItem.network, 'TON')
+    assert.equal(updatedWalletItem.is_active, false)
+    const emptyWalletPatch = await call(`/api/admin/wallets/${createdWalletId}`, { method: 'PATCH', body: {}, admin: true, csrf: true })
+    assert.equal(emptyWalletPatch.status, 400)
+    assert.deepEqual(await emptyWalletPatch.json(), { error: 'NO_WRITABLE_FIELDS' })
+    const removedWalletId = createdWalletId
+    assert.equal((await call(`/api/admin/wallets/${removedWalletId}`, { method: 'DELETE', admin: true, csrf: true })).status, 204)
+    assert.equal((await call(`/api/admin/wallets/${removedWalletId}`, { method: 'DELETE', admin: true, csrf: true })).status, 404)
+    createdWalletId = ''
+
+    const manualSell = await createOrder('SELL')
+    const manualAssignInvalid = await adminPost(`/api/admin/orders/${manualSell.order.orderCode}/assign-instructions`, { walletLabel: 'Missing address' })
+    assert.equal(manualAssignInvalid.status, 400)
+    const manualAssign = await adminPost(`/api/admin/orders/${manualSell.order.orderCode}/assign-instructions`, { walletLabel: '  Manual treasury  ', walletAddress: '  T-override-wallet-address  ' })
+    assert.equal(manualAssign.status, 200)
+    const manualOrder = (await call(`/api/customer/orders/${manualSell.order.orderCode}`, { token: manualSell.accessToken }).then((response) => response.json()) as any).order
+    assert.equal(manualOrder.instructions.wallet.label, 'Manual treasury')
+    assert.equal(manualOrder.instructions.wallet.address, 'T-override-wallet-address')
+    const manualSnapshot = await pool.query('SELECT assigned_wallet_id, assigned_wallet_label_snapshot, assigned_wallet_address_snapshot FROM orders WHERE order_code=$1', [manualSell.order.orderCode])
+    assert.equal(manualSnapshot.rows[0].assigned_wallet_id, null)
+    assert.equal(manualSnapshot.rows[0].assigned_wallet_label_snapshot, 'Manual treasury')
+    assert.equal(manualSnapshot.rows[0].assigned_wallet_address_snapshot, 'T-override-wallet-address')
 
     const sell = await createOrder('SELL')
     const updatedSymbol = `NEW${suffix}`
@@ -390,6 +433,7 @@ test('admin and customer API security and transactional order flow', { timeout: 
       if (assetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [assetId])
       if (askAssetId) await cleanup.query('DELETE FROM assets WHERE id=$1', [askAssetId])
       if (walletId) await cleanup.query('DELETE FROM wallets WHERE id=$1', [walletId])
+      if (createdWalletId) await cleanup.query('DELETE FROM wallets WHERE id=$1', [createdWalletId])
       if (bankId) await cleanup.query('DELETE FROM bank_accounts WHERE id=$1', [bankId])
       if (adminId) { await cleanup.query('DELETE FROM admin_sessions WHERE admin_id=$1', [adminId]); await cleanup.query('DELETE FROM admins WHERE id=$1', [adminId]) }
       await cleanup.query('COMMIT')

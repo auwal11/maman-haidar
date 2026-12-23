@@ -37,11 +37,16 @@ CREATE TABLE IF NOT EXISTS assets (
 CREATE TABLE IF NOT EXISTS wallets (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   token_symbol text NOT NULL,
-  label text NOT NULL,
+  network text NOT NULL DEFAULT 'Sidra Chain',
+  label text NOT NULL DEFAULT '',
   address text NOT NULL,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT wallets_token_symbol_normalized CHECK (token_symbol = upper(btrim(token_symbol))),
+  CONSTRAINT wallets_network_valid CHECK (length(btrim(network)) BETWEEN 2 AND 60),
+  CONSTRAINT wallets_label_length CHECK (length(label) <= 100),
+  CONSTRAINT wallets_address_valid CHECK (length(btrim(address)) BETWEEN 4 AND 500)
 );
 
 CREATE TABLE IF NOT EXISTS bank_accounts (
