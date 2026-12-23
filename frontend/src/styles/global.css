@@ -395,6 +395,7 @@ button:disabled { cursor: not-allowed; }
 .cancel-trigger { width: auto; min-height: 38px; padding: 0 12px; font-size: 11px; }
 
 .bottom-nav { position: absolute; z-index: 25; right: 0; bottom: 0; left: 0; height: calc(var(--nav-h) + var(--safe-bottom)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 5px 10px calc(5px + var(--safe-bottom)); border-top: 1px solid var(--border); background: color-mix(in srgb, var(--bg-surface) 96%, transparent); backdrop-filter: blur(14px); }
+.bottom-nav-admin { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .nav-item { position: relative; min-width: 0; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 10px; background: transparent; color: var(--text-muted); font: 700 10px/1.2 var(--font-head); cursor: pointer; }
 .nav-item.active { background: var(--primary-soft); color: var(--primary); }
 .nav-icon { height: 21px; display: grid; place-items: center; color: inherit; font: 500 21px/1 var(--font-body); }
