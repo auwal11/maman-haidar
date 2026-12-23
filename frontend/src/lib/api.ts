@@ -56,7 +56,7 @@ export type AdminOrder = {
   payout_account_name?: string | null
 }
 export type AdminAsset = { id: string; symbol: string; name: string; is_active: boolean; sell_rate_ngn: string | null; sell_rate_published: boolean; homepage_market: boolean }
-export type AdminWallet = { id: string; token_symbol: string; label: string; address: string; is_active: boolean }
+export type AdminWallet = { id: string; token_symbol: string; network: string; label: string; address: string; is_active: boolean }
 export type AdminBankAccount = { id: string; bank_name: string; account_name: string; account_number: string; is_active: boolean }
 export type AdminOffer = { id: string; offered_by: string; unit_rate_ngn: string; total_ngn: string; note: string | null; status: string; created_at: string }
 export type AdminOrderDetail = { order: AdminOrder; offers: AdminOffer[]; messages: OrderMessage[]; events: Array<{ id: string; event_type: string; actor_type: string; created_at: string }>; financial: { completed_total_ngn: string } | null }
@@ -66,7 +66,7 @@ export type AdminOverview = {
 }
 export type AdminSettings = Record<string, string>
 export type AssetInput = { symbol?: string; name?: string; isActive?: boolean; sellRateNgn?: string | null; sellRatePublished?: boolean; homepageMarket?: boolean }
-export type WalletInput = { tokenSymbol?: string; label?: string; address?: string; isActive?: boolean }
+export type WalletInput = { tokenSymbol?: string; network?: string; label?: string; address?: string; isActive?: boolean }
 export type BankInput = { bankName?: string; accountName?: string; accountNumber?: string; isActive?: boolean }
 export type Report = { range: string; buy_volume_ngn: string; sell_volume_ngn: string; completed_count: number; total_completed_volume_ngn: string }
 export type AdminNotificationSnapshot = { order_code: string; order_type: OrderType; token_symbol: string; quantity: string; status: OrderStatus; updated_at: string; latest_customer_message_id: string | null; latest_payment_note_id: string | null; latest_customer_offer_id: string | null }
@@ -155,7 +155,7 @@ export const api = {
   adminOrder: (orderCode: string) => request<AdminOrderDetail>(`/admin/orders/${encodeURIComponent(orderCode)}`),
   adminOffer: (orderCode: string, unitRateNgn: string) => request<{ offer: AdminOffer }>(`/admin/orders/${encodeURIComponent(orderCode)}/offers`, { method: 'POST', body: { unitRateNgn }, adminMutation: true }),
   adminAcceptOffer: (orderCode: string, offerId: string) => request<{ status: OrderStatus }>(`/admin/orders/${encodeURIComponent(orderCode)}/accept-offer`, { method: 'POST', body: { offerId }, adminMutation: true }),
-  assignInstructions: (orderCode: string, input: { walletId?: string; bankAccountId?: string }) => request(`/admin/orders/${encodeURIComponent(orderCode)}/assign-instructions`, { method: 'POST', body: input, adminMutation: true }),
+  assignInstructions: (orderCode: string, input: { walletId?: string; bankAccountId?: string; walletLabel?: string; walletAddress?: string }) => request(`/admin/orders/${encodeURIComponent(orderCode)}/assign-instructions`, { method: 'POST', body: input, adminMutation: true }),
   verifyIncoming: (orderCode: string, verificationReference: string, note: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/verify-incoming`, { method: 'POST', body: { verificationReference, note }, adminMutation: true }),
   confirmFulfillment: (orderCode: string, input: { completedTotalNgn: string; note?: string; deliveryNote?: string; payoutBankOverride?: { bankName: string; accountNumber: string; accountName: string } }) => request<{ status: OrderStatus; receipt: OfficialReceiptSnapshot }>(`/admin/orders/${encodeURIComponent(orderCode)}/confirm-fulfillment`, { method: 'POST', body: input, adminMutation: true }),
   adminCancel: (orderCode: string, reason: string) => request(`/admin/orders/${encodeURIComponent(orderCode)}/cancel`, { method: 'POST', body: { reason }, adminMutation: true }),
@@ -166,6 +166,7 @@ export const api = {
   adminWallets: () => request<{ wallets: AdminWallet[] }>('/admin/wallets'),
   saveWallet: (input: WalletInput) => request('/admin/wallets', { method: 'POST', body: input, adminMutation: true }),
   updateWallet: (id: string, input: WalletInput) => request(`/admin/wallets/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, adminMutation: true }),
+  deleteWallet: (id: string) => request<void>(`/admin/wallets/${encodeURIComponent(id)}`, { method: 'DELETE', adminMutation: true }),
   adminBanks: () => request<{ bankAccounts: AdminBankAccount[] }>('/admin/bank-accounts'),
   saveBank: (input: BankInput) => request('/admin/bank-accounts', { method: 'POST', body: input, adminMutation: true }),
   updateBank: (id: string, input: BankInput) => request(`/admin/bank-accounts/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, adminMutation: true }),
