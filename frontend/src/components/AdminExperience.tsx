@@ -162,14 +162,34 @@ export function AdminExperience({ locale, setLocale, theme, themeMode, toggleThe
   )
 }
 
+const ADMIN_EMAIL_STORAGE_KEY = 'maman-haidar.admin-email'
+
+function readStoredAdminEmail() {
+  try { return window.localStorage.getItem(ADMIN_EMAIL_STORAGE_KEY) ?? '' }
+  catch { return '' }
+}
+
+function storeAdminEmail(value: string) {
+  try {
+    if (value) window.localStorage.setItem(ADMIN_EMAIL_STORAGE_KEY, value)
+    else window.localStorage.removeItem(ADMIN_EMAIL_STORAGE_KEY)
+  } catch { /* storage can be unavailable in private mode */ }
+}
+
 function AdminLogin({ locale, error, onSuccess }: { locale: Locale; error?: Error; onSuccess: () => Promise<void> }) {
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(readStoredAdminEmail)
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  function updateEmail(next: string) {
+    setEmail(next)
+    storeAdminEmail(next)
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setNotice(''); setBusy(true)
-    try { await api.adminLogin(email.trim(), password); setPassword(''); await onSuccess() }
+    const trimmedEmail = email.trim()
+    storeAdminEmail(trimmedEmail)
+    try { await api.adminLogin(trimmedEmail, password); setPassword(''); await onSuccess() }
     catch (failure) { setNotice(isColdStart(failure) ? 'cold' : (failure as { status?: number }).status === 401 ? 'credentials' : (failure as { status?: number }).status === 403 ? 'csrf' : 'error') }
     finally { setBusy(false) }
   }
@@ -180,7 +200,7 @@ function AdminLogin({ locale, error, onSuccess }: { locale: Locale; error?: Erro
         <PageTitle title={t(locale, 'signIn')} />
         {error && isColdStart(error) && <InlineNotice tone="warning">{t(locale, 'coldStart')}</InlineNotice>}
         {notice && <InlineNotice tone={notice === 'cold' ? 'warning' : 'error'}>{t(locale, notice === 'credentials' ? 'invalidCredentials' : notice === 'csrf' ? 'csrfError' : notice === 'cold' ? 'coldStart' : 'genericError')}</InlineNotice>}
-        <Field label={t(locale, 'email')}><input className="form-control" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></Field>
+        <Field label={t(locale, 'email')}><input className="form-control" type="email" autoComplete="username" value={email} onChange={(event) => updateEmail(event.target.value)} required /></Field>
         <Field label={t(locale, 'password')}><input className="form-control" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
         <Button type="submit" busy={busy} busyLabel={t(locale, 'signingIn')}>{t(locale, 'signInButton')}<span aria-hidden="true">→</span></Button>
       </form>
